@@ -1,0 +1,47 @@
+/// ============================================================
+///  VPN City - EDIT THIS FILE ONLY (owner settings)
+///  ဒီဖိုင်တစ်ခုတည်းကိုသာ ပြင်ပါ
+/// ============================================================
+class AppConfig {
+  AppConfig._();
+
+  /// App name shown in the top bar ("VPN" + gold "City").
+  static const String appName = 'VPN City';
+
+  /// Public server list (free servers + VIP placeholders without links).
+  /// Host `hosting/servers.json` on GitHub (raw link), Gist (raw link)
+  /// or Cloudflare Pages and paste the URL here.
+  static const String serversJsonUrl =
+      'https://raw.githubusercontent.com/YOUR_GITHUB_NAME/vpn-city-servers/main/servers.json';
+
+  /// Cloudflare Worker that checks VIP keys and returns VIP links.
+  /// (see worker/worker.js). No trailing slash.
+  static const String vipApiUrl =
+      'https://vpn-city-vip.YOUR_SUBDOMAIN.workers.dev';
+
+  /// "Buy on Telegram" button opens this link.
+  static const String telegramUrl = 'https://t.me/YOUR_TELEGRAM_USERNAME';
+
+  /// Plans text shown on the VIP page.
+  static const String vipPlansText = '''
+💎 VIP Plans
+• 1 Month  –  \$3
+• 3 Months –  \$8
+• 6 Months –  \$15
+
+✓ Fast VIP servers, no limits
+✓ 1 key = up to 2 devices
+Pay on Telegram and you get your key in minutes.''';
+
+  /// TCP ping timeout and colour thresholds (milliseconds).
+  static const Duration pingTimeout = Duration(seconds: 3);
+  static const int pingGoodMs = 300;
+  static const int pingOkMs = 800;
+
+  /// Do not route LAN / private addresses through the VPN.
+  static const bool bypassLan = true;
+
+  /// How often the app re-checks the VIP key with the Worker (on start-up
+  /// it always re-checks when online).
+  static const Duration vipRecheck = Duration(hours: 6);
+}
