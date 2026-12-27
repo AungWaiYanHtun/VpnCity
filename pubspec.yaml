@@ -1,0 +1,25 @@
+name: vpn_city
+description: "VPN City - Xray (V2Ray) VPN client for Android."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.7.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Xray-core on Android VpnService (MIT). https://pub.dev/packages/flutter_v2ray_client
+  flutter_v2ray_client: 3.5.0
+  http: ^1.7.0
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
+  mobile_scanner: ^7.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
