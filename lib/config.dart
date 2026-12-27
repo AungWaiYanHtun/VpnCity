@@ -12,7 +12,7 @@ class AppConfig {
   /// Host `hosting/servers.json` on GitHub (raw link), Gist (raw link)
   /// or Cloudflare Pages and paste the URL here.
   static const String serversJsonUrl =
-      'https://raw.githubusercontent.com/YOUR_GITHUB_NAME/vpn-city-servers/main/servers.json';
+      'https://raw.githubusercontent.com/AungWaiYanHtun/VpnCity/main/hosting/servers.json';
 
   /// Cloudflare Worker that checks VIP keys and returns VIP links.
   /// (see worker/worker.js). No trailing slash.
@@ -20,7 +20,7 @@ class AppConfig {
       'https://vpn-city-vip.YOUR_SUBDOMAIN.workers.dev';
 
   /// "Buy on Telegram" button opens this link.
-  static const String telegramUrl = 'https://t.me/YOUR_TELEGRAM_USERNAME';
+  static const String telegramUrl = 'https://t.me/JoeYDYer';
 
   /// Plans text shown on the VIP page.
   static const String vipPlansText = '''
