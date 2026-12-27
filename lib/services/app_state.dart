@@ -38,6 +38,7 @@ class AppState extends ChangeNotifier {
   V2RayStatus status = V2RayStatus();
   bool _busy = false;
   int? connectedDelay; // real delay through the tunnel, ms
+  bool _verifying = false; // tunnel up, but traffic not confirmed yet
   String? lastError;
   String? _connectedId;
 
@@ -59,8 +60,10 @@ class AppState extends ChangeNotifier {
       vipKey != null && vipExpires != null && vipExpires!.isAfter(DateTime.now());
 
   String get state => status.state; // CONNECTED / CONNECTING / DISCONNECTED
-  bool get isConnected => state == 'CONNECTED';
-  bool get isConnecting => _busy || state == 'CONNECTING';
+  // Only report connected once real traffic through the tunnel is confirmed,
+  // so a server that negotiates but passes no data is not shown as Connected.
+  bool get isConnected => state == 'CONNECTED' && !_verifying;
+  bool get isConnecting => _busy || _verifying || state == 'CONNECTING';
 
   List<VpnServer> get freeServers =>
       _public.where((s) => s.tier == ServerTier.free).toList();
@@ -118,14 +121,16 @@ class AppState extends ChangeNotifier {
   }
 
   void _onStatus(V2RayStatus s) {
-    final wasConnected = isConnected;
+    final wasRaw = status.state == 'CONNECTED';
     status = s;
     if (s.state != 'CONNECTING') _busy = false;
     if (s.state == 'DISCONNECTED') {
       connectedDelay = null;
       _connectedId = null;
+      _verifying = false;
     }
-    if (!wasConnected && s.state == 'CONNECTED') {
+    if (!wasRaw && s.state == 'CONNECTED') {
+      _verifying = true; // confirm the tunnel actually carries traffic
       unawaited(measureConnectedDelay());
     }
     notifyListeners();
@@ -277,16 +282,36 @@ class AppState extends ChangeNotifier {
       await _v2ray.stopV2Ray();
     } catch (_) {}
     _busy = false;
+    _verifying = false;
     notifyListeners();
   }
 
   Future<void> measureConnectedDelay() async {
-    try {
-      await Future.delayed(const Duration(seconds: 1));
-      final d = await _v2ray.getConnectedServerDelay();
+    // Ask the real delay through the tunnel a few times. A server that
+    // connects but passes no traffic returns -1 (or throws) every time;
+    // in that case we drop the connection instead of showing "Connected".
+    await Future.delayed(const Duration(seconds: 1));
+    int d = -1;
+    for (var i = 0; i < 3; i++) {
+      if (state != 'CONNECTED') return; // user already disconnected
+      try {
+        d = await _v2ray.getConnectedServerDelay();
+      } catch (_) {
+        d = -1;
+      }
+      if (d > 0) break;
+      await Future.delayed(const Duration(seconds: 2));
+    }
+    if (d > 0) {
       connectedDelay = d;
+      _verifying = false;
       notifyListeners();
-    } catch (_) {}
+    } else {
+      // Tunnel is up but nothing gets through: treat as a failed connection.
+      lastError = 'Server connected but no internet. Try another server.';
+      connectedDelay = null;
+      await disconnect();
+    }
   }
 
   // ---------------------------------------------------------- VIP
