@@ -1,0 +1,86 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../config.dart';
+import '../models/server.dart';
+
+class VipResult {
+  VipResult.ok(this.expires, this.servers)
+      : ok = true,
+        message = null,
+        invalid = false;
+  VipResult.fail(this.message, {this.invalid = false})
+      : ok = false,
+        expires = null,
+        servers = const [];
+
+  final bool ok;
+
+  /// true when the Worker said the key is wrong/expired (not a network error).
+  final bool invalid;
+  final String? message;
+  final DateTime? expires;
+  final List<VpnServer> servers;
+}
+
+class Api {
+  static const _timeout = Duration(seconds: 15);
+
+  /// Downloads the public servers.json. Accepts either
+  /// `{"servers":[...]}` or a bare `[...]`.
+  static Future<List<VpnServer>> fetchPublicServers() async {
+    final uri = Uri.parse(AppConfig.serversJsonUrl).replace(queryParameters: {
+      't': DateTime.now().millisecondsSinceEpoch.toString(), // bust caches
+    });
+    final res = await http.get(uri).timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw Exception('HTTP ${res.statusCode}');
+    }
+    return parseServerList(utf8.decode(res.bodyBytes));
+  }
+
+  static List<VpnServer> parseServerList(String body, {ServerTier? forceTier}) {
+    final decoded = jsonDecode(body);
+    final List list = decoded is Map ? (decoded['servers'] as List? ?? []) : decoded as List;
+    return list
+        .whereType<Map>()
+        .map((e) => VpnServer.fromJson(Map<String, dynamic>.from(e), forceTier: forceTier))
+        .toList();
+  }
+
+  /// Asks the Worker whether [key] is valid. On success returns the expiry
+  /// and the VIP server links.
+  static Future<VipResult> checkVip(String key, String deviceId) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('${AppConfig.vipApiUrl}/vip'),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({'key': key.trim(), 'device': deviceId}),
+          )
+          .timeout(_timeout);
+      Map<String, dynamic> body = {};
+      try {
+        body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      } catch (_) {}
+      if (res.statusCode == 200 && body['ok'] == true) {
+        final exp = DateTime.tryParse(body['expires']?.toString() ?? '');
+        final servers = (body['servers'] as List? ?? [])
+            .whereType<Map>()
+            .map((e) => VpnServer.fromJson(Map<String, dynamic>.from(e),
+                forceTier: ServerTier.vip))
+            .toList();
+        if (exp == null) return VipResult.fail('Bad server reply');
+        return VipResult.ok(exp, servers);
+      }
+      if (res.statusCode == 401 || res.statusCode == 403 || res.statusCode == 404) {
+        return VipResult.fail(body['error']?.toString() ?? 'Invalid key',
+            invalid: true);
+      }
+      return VipResult.fail(body['error']?.toString() ?? 'Server error (${res.statusCode})');
+    } catch (e) {
+      return VipResult.fail('Network error. Check your internet.');
+    }
+  }
+}
