@@ -3,12 +3,6 @@
   "updated": "2026-12-27",
   "servers": [
     {
-      "name": "Germany 1",
-      "country": "DE",
-      "tier": "free",
-      "link": "vmess://eyJ2IjogIjIiLCAicHMiOiAiR2VybWFueSAxIiwgImFkZCI6ICJkZTEuZXhhbXBsZS5jb20iLCAicG9ydCI6ICI0NDMiLCAiaWQiOiAiYjgzMTM4MWQtNjMyNC00ZDUzLWFkNGYtOGNkYTQ4YjMwODExIiwgImFpZCI6ICIwIiwgInNjeSI6ICJhdXRvIiwgIm5ldCI6ICJ3cyIsICJ0eXBlIjogIm5vbmUiLCAiaG9zdCI6ICJkZTEuZXhhbXBsZS5jb20iLCAicGF0aCI6ICIvd3MiLCAidGxzIjogInRscyIsICJzbmkiOiAiZGUxLmV4YW1wbGUuY29tIiwgImZwIjogImNocm9tZSJ9"
-    },
-    {
       "name": "US FREE 2G/3G/4G",
       "country": "US",
       "tier": "free",
