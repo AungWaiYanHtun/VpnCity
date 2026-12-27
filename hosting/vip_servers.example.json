@@ -1,0 +1,17 @@
+[
+  {
+    "name": "VIP Singapore",
+    "country": "SG",
+    "link": "vless://b831381d-6324-4d53-ad4f-8cda48b30811@vip-sg.example.com:443?encryption=none&security=reality&sni=www.apple.com&fp=chrome&pbk=YOUR_REALITY_PUBLIC_KEY&sid=1a2b3c4d&type=grpc&serviceName=grpc#VIP%20Singapore"
+  },
+  {
+    "name": "VIP Japan",
+    "country": "JP",
+    "link": "trojan://ChangeMePassword@vip-jp.example.com:443?security=tls&sni=vip-jp.example.com&type=ws&path=%2Ftrojan#VIP%20Japan"
+  },
+  {
+    "name": "VIP Hong Kong",
+    "country": "HK",
+    "link": "vless://b831381d-6324-4d53-ad4f-8cda48b30811@vip-hk.example.com:443?encryption=none&security=tls&sni=vip-hk.example.com&type=tcp#VIP%20Hong%20Kong"
+  }
+]
