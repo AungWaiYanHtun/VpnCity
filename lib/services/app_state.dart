@@ -44,6 +44,7 @@ class AppState extends ChangeNotifier {
   int _session = 0; // bumps on every connect/disconnect
   DateTime _lastStatusAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _watchdog;
+  AppLifecycleListener? _lifecycle;
   String? lastError;
   String? _connectedId;
 
@@ -112,7 +113,10 @@ class AppState extends ChangeNotifier {
 
     unawaited(refreshServers());
     if (vipKey != null) unawaited(_recheckVip());
-    _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => checkStale());
+    _watchdog = Timer.periodic(const Duration(seconds: 3), (_) => checkStale());
+    // Status updates can pause while the app is in the background; don't
+    // count that pause as a dead tunnel when the user comes back.
+    _lifecycle = AppLifecycleListener(onResume: () => _lastStatusAt = DateTime.now());
   }
 
   /// The engine sends a status update every second while the tunnel runs.
@@ -122,7 +126,8 @@ class AppState extends ChangeNotifier {
   /// treat the tunnel as down.
   void checkStale() {
     if (status.state != 'CONNECTED') return;
-    if (DateTime.now().difference(_lastStatusAt) < const Duration(seconds: 5)) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    if (DateTime.now().difference(_lastStatusAt) < const Duration(seconds: 15)) return;
     status = V2RayStatus();
     _busy = false;
     _verifying = false;
@@ -134,6 +139,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _watchdog?.cancel();
+    _lifecycle?.dispose();
     super.dispose();
   }
 
@@ -351,7 +357,7 @@ class AppState extends ChangeNotifier {
       try {
         d = await _v2ray
             .getConnectedServerDelay()
-            .timeout(const Duration(seconds: 5), onTimeout: () => -1);
+            .timeout(const Duration(seconds: 10), onTimeout: () => -1);
       } catch (_) {
         d = -1;
       }
@@ -361,6 +367,11 @@ class AppState extends ChangeNotifier {
     if (stale()) return;
     if (d > 0) {
       connectedDelay = d;
+      _verifying = false;
+      notifyListeners();
+    } else if (status.download > 2048) {
+      // The ping test failed (slow or blocked test URL) but real data is
+      // coming back through the tunnel, so the connection works. Keep it.
       _verifying = false;
       notifyListeners();
     } else {
