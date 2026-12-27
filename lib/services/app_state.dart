@@ -38,7 +38,10 @@ class AppState extends ChangeNotifier {
   V2RayStatus status = V2RayStatus();
   bool _busy = false;
   int? connectedDelay; // real delay through the tunnel, ms
-  bool _verifying = false; // tunnel up, but traffic not confirmed yet
+  bool _verifying = false; // tunnel up, traffic check still running
+  bool _wantOn = false; // true from connect() until disconnect()
+  DateTime _stoppedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  int _session = 0; // bumps on every connect/disconnect
   DateTime _lastStatusAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _watchdog;
   String? lastError;
@@ -62,10 +65,10 @@ class AppState extends ChangeNotifier {
       vipKey != null && vipExpires != null && vipExpires!.isAfter(DateTime.now());
 
   String get state => status.state; // CONNECTED / CONNECTING / DISCONNECTED
-  // Only report connected once real traffic through the tunnel is confirmed,
-  // so a server that negotiates but passes no data is not shown as Connected.
-  bool get isConnected => state == 'CONNECTED' && !_verifying;
-  bool get isConnecting => _busy || _verifying || state == 'CONNECTING';
+  // Show Connected as soon as the tunnel is up (fast). The traffic check runs
+  // in the background and drops the connection if nothing gets through.
+  bool get isConnected => state == 'CONNECTED';
+  bool get isConnecting => !isConnected && (_busy || state == 'CONNECTING');
 
   List<VpnServer> get freeServers =>
       _public.where((s) => s.tier == ServerTier.free).toList();
@@ -146,6 +149,14 @@ class AppState extends ChangeNotifier {
   }
 
   void _onStatus(V2RayStatus s) {
+    // After the user taps Disconnect the engine keeps sending a few late
+    // CONNECTED/CONNECTING updates while it shuts down. Ignore them so the
+    // screen does not jump back to "Connecting…".
+    if (!_wantOn &&
+        s.state != 'DISCONNECTED' &&
+        DateTime.now().difference(_stoppedAt) < const Duration(seconds: 6)) {
+      return;
+    }
     final wasRaw = status.state == 'CONNECTED';
     status = s;
     _lastStatusAt = DateTime.now();
@@ -265,6 +276,7 @@ class AppState extends ChangeNotifier {
     if (s == null) return ConnectResult.noServer;
     if (s.isVip && (!isVip || !s.hasLink)) return ConnectResult.needVip;
     lastError = null;
+    _session++;
     try {
       final parser = V2ray.parseFromURL(s.link);
       final config = parser.getFullConfiguration();
@@ -272,6 +284,7 @@ class AppState extends ChangeNotifier {
         return ConnectResult.permissionDenied;
       }
       _busy = true;
+      _wantOn = true;
       notifyListeners();
       await _v2ray.startV2Ray(
         remark: s.name,
@@ -292,11 +305,13 @@ class AppState extends ChangeNotifier {
       return ConnectResult.ok;
     } on ArgumentError {
       _busy = false;
+      _wantOn = false;
       lastError = 'This server link is not valid';
       notifyListeners();
       return ConnectResult.badLink;
     } catch (e) {
       _busy = false;
+      _wantOn = false;
       lastError = e.toString();
       notifyListeners();
       return ConnectResult.error;
@@ -304,6 +319,15 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
+    _wantOn = false;
+    _stoppedAt = DateTime.now();
+    _session++;
+    _busy = false;
+    _verifying = false;
+    status = V2RayStatus();
+    connectedDelay = null;
+    _connectedId = null;
+    notifyListeners(); // update the screen at once, before the engine stops
     try {
       await _v2ray.stopV2Ray();
     } catch (_) {}
@@ -319,18 +343,22 @@ class AppState extends ChangeNotifier {
     // Ask the real delay through the tunnel a few times. A server that
     // connects but passes no traffic returns -1 (or throws) every time;
     // in that case we drop the connection instead of showing "Connected".
-    await Future.delayed(const Duration(seconds: 1));
+    final session = _session;
+    bool stale() => session != _session || state != 'CONNECTED';
     int d = -1;
     for (var i = 0; i < 3; i++) {
-      if (state != 'CONNECTED') return; // user already disconnected
+      if (stale()) return; // user disconnected or switched server
       try {
-        d = await _v2ray.getConnectedServerDelay();
+        d = await _v2ray
+            .getConnectedServerDelay()
+            .timeout(const Duration(seconds: 5), onTimeout: () => -1);
       } catch (_) {
         d = -1;
       }
       if (d > 0) break;
-      await Future.delayed(const Duration(seconds: 2));
+      await Future.delayed(const Duration(seconds: 1));
     }
+    if (stale()) return;
     if (d > 0) {
       connectedDelay = d;
       _verifying = false;
