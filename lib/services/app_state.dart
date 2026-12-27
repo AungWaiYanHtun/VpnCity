@@ -39,6 +39,8 @@ class AppState extends ChangeNotifier {
   bool _busy = false;
   int? connectedDelay; // real delay through the tunnel, ms
   bool _verifying = false; // tunnel up, but traffic not confirmed yet
+  DateTime _lastStatusAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _watchdog;
   String? lastError;
   String? _connectedId;
 
@@ -107,6 +109,29 @@ class AppState extends ChangeNotifier {
 
     unawaited(refreshServers());
     if (vipKey != null) unawaited(_recheckVip());
+    _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => checkStale());
+  }
+
+  /// The engine sends a status update every second while the tunnel runs.
+  /// If the VPN was stopped outside the app (notification button, Android
+  /// settings, another VPN app) that DISCONNECTED event can be missed and the
+  /// screen would keep saying "Connected". When updates stop arriving, we
+  /// treat the tunnel as down.
+  void checkStale() {
+    if (status.state != 'CONNECTED') return;
+    if (DateTime.now().difference(_lastStatusAt) < const Duration(seconds: 5)) return;
+    status = V2RayStatus();
+    _busy = false;
+    _verifying = false;
+    connectedDelay = null;
+    _connectedId = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _watchdog?.cancel();
+    super.dispose();
   }
 
   void setNav(int i) {
@@ -123,6 +148,7 @@ class AppState extends ChangeNotifier {
   void _onStatus(V2RayStatus s) {
     final wasRaw = status.state == 'CONNECTED';
     status = s;
+    _lastStatusAt = DateTime.now();
     if (s.state != 'CONNECTING') _busy = false;
     if (s.state == 'DISCONNECTED') {
       connectedDelay = null;
@@ -283,6 +309,9 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
     _busy = false;
     _verifying = false;
+    status = V2RayStatus();
+    connectedDelay = null;
+    _connectedId = null;
     notifyListeners();
   }
 
