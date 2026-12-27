@@ -67,8 +67,16 @@ class HomePage extends StatelessWidget {
             Text(statusText,
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: statusColor)),
             const SizedBox(height: 4),
-            Text(connected ? app.status.duration : 'Tap to connect',
-                style: const TextStyle(color: Colors.grey, fontFeatures: [FontFeature.tabularFigures()])),
+            Text(
+                connected
+                    ? app.status.duration
+                    : (!connecting && app.lastError != null ? app.lastError! : 'Tap to connect'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: !connected && !connecting && app.lastError != null
+                        ? Colors.redAccent
+                        : Colors.grey,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
             const SizedBox(height: 22),
             _SpeedRow(
               up: app.status.uploadSpeed,
