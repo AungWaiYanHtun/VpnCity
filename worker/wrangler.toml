@@ -1,0 +1,11 @@
+# Only needed if you deploy with the wrangler CLI (computer).
+# Phone users: use the Cloudflare dashboard instead (see README_MY.md).
+name = "vpn-city-vip"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "VIP_KV"
+id = "PASTE_YOUR_KV_NAMESPACE_ID_HERE"
+
+# Set the admin password with:  npx wrangler secret put ADMIN_TOKEN
