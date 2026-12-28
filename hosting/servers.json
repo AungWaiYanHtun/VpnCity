@@ -1,7 +1,42 @@
 {
   "version": 1,
-  "updated": "2026-12-27",
+  "updated": "2026-12-28",
   "servers": [
+    {
+      "name": "USA 1",
+      "country": "US",
+      "tier": "free",
+      "link": "trojan://72c50568dd364d9cb41036b427f800de@us.connectsuite.org:2087?alpn=h2%2Chttp%2F1.1&fp=chrome&security=tls&sni=us.connectsuite.org&type=tcp#USA%201",
+      "expires": "2027-01-01T11:49:05"
+    },
+    {
+      "name": "USA 2",
+      "country": "US",
+      "tier": "free",
+      "link": "vmess://eyJhZGQiOiJ1cy5jb25uZWN0c3VpdGUub3JnIiwiYWxwbiI6ImgyLGh0dHAvMS4xIiwiZnAiOiJjaHJvbWUiLCJob3N0IjoidXMuY29ubmVjdHN1aXRlLm9yZyIsImlkIjoiZDk1MjU0YTAtYjQzNy00OGY5LWI5OWYtNTdjN2QyNWFmZGRhIiwibmV0Ijoid3MiLCJwYXRoIjoiL2FwaS92MS9jb25uZWN0IiwicG9ydCI6IjQ0MyIsInBzIjoiVVNBIDIiLCJzY3kiOiJhdXRvIiwic25pIjoidXMuY29ubmVjdHN1aXRlLm9yZyIsInRscyI6InRscyIsInR5cGUiOiJub25lIiwidiI6IjIiLCJhaWQiOiIwIn0=",
+      "expires": "2027-01-01T11:49:05"
+    },
+    {
+      "name": "USA 3",
+      "country": "US",
+      "tier": "free",
+      "link": "vmess://eyJhZGQiOiJ1cy5jb25uZWN0c3VpdGUub3JnIiwiaG9zdCI6InVzLmNvbm5lY3RzdWl0ZS5vcmciLCJpZCI6ImRhMmQzNWMzLTk2YTEtNGZmNS05Nzc3LTc3ZmVkYThjZDY2ZCIsIm5ldCI6IndzIiwicGF0aCI6Ii9hcGkvdjEiLCJwb3J0IjoiODAiLCJwcyI6IlVTQSAzIiwic2N5IjoiYXV0byIsInRscyI6Im5vbmUiLCJ0eXBlIjoibm9uZSIsInYiOiIyIiwiYWlkIjoiMCJ9",
+      "expires": "2027-01-01T12:01:45"
+    },
+    {
+      "name": "USA 4",
+      "country": "US",
+      "tier": "free",
+      "link": "vless://fdf72563-8193-4c9c-a880-f175c7d7c6fc@us.connectsuite.org:9443?alpn=h2%2Chttp%2F1.1&encryption=none&fp=chrome&host=us.connectsuite.org&path=%2Fstream&security=tls&sni=us.connectsuite.org&type=ws#USA%204",
+      "expires": "2027-01-01T12:03:38"
+    },
+    {
+      "name": "Canada 1",
+      "country": "CA",
+      "tier": "free",
+      "link": "vless://f8bec407-1fdf-4000-8d69-4652feec2269@node-ca.connectsuite.org:23935?alpn=http%2F1.1&encryption=none&fp=chrome&host=node-ca.connectsuite.org&path=%2Fstream&security=tls&sni=node-ca.connectsuite.org&type=ws#Canada%201",
+      "expires": "2027-01-01T12:18:59"
+    },
     {
       "name": "US FREE 2G/3G/4G",
       "country": "US",
