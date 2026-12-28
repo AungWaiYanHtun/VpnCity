@@ -101,7 +101,9 @@ class Api {
       }
       return VipResult.fail(body['error']?.toString() ?? 'Server error (${res.statusCode})');
     } catch (e) {
-      return VipResult.fail('Network error. Check your internet.');
+      var msg = e.toString();
+      if (msg.length > 160) msg = msg.substring(0, 160);
+      return VipResult.fail('Network error: $msg');
     }
   }
 }
