@@ -1,0 +1,435 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_v2ray_client/flutter_v2ray.dart';
+
+import '../config.dart';
+import '../models/server.dart';
+import 'api.dart';
+import 'ping_service.dart';
+import 'storage.dart';
+
+enum ConnectResult { ok, noServer, needVip, permissionDenied, badLink, error }
+
+/// Private / LAN ranges excluded from the tunnel when [AppConfig.bypassLan]
+/// is on (list from the flutter_v2ray_client README).
+const List<String> _lanBypassSubnets = [
+  '0.0.0.0/5', '8.0.0.0/7', '11.0.0.0/8', '12.0.0.0/6', '16.0.0.0/4',
+  '32.0.0.0/3', '64.0.0.0/2', '128.0.0.0/3', '160.0.0.0/5', '168.0.0.0/6',
+  '172.0.0.0/12', '172.32.0.0/11', '172.64.0.0/10', '172.128.0.0/9',
+  '173.0.0.0/8', '174.0.0.0/7', '176.0.0.0/4', '192.0.0.0/9',
+  '192.128.0.0/11', '192.160.0.0/13', '192.169.0.0/16', '192.170.0.0/15',
+  '192.172.0.0/14', '192.176.0.0/12', '192.192.0.0/10', '193.0.0.0/8',
+  '194.0.0.0/7', '196.0.0.0/6', '200.0.0.0/5', '208.0.0.0/4', '240.0.0.0/4',
+];
+
+class AppState extends ChangeNotifier {
+  AppState(this.storage);
+
+  final Storage storage;
+  late final V2ray _v2ray = V2ray(onStatusChanged: _onStatus);
+
+  // ---- UI ----
+  int navIndex = 0;
+  late bool darkTheme = storage.darkTheme;
+
+  // ---- connection ----
+  V2RayStatus status = V2RayStatus();
+  bool _busy = false;
+  int? connectedDelay; // real delay through the tunnel, ms
+  bool _verifying = false; // tunnel up, traffic check still running
+  bool _wantOn = false; // true from connect() until disconnect()
+  DateTime _stoppedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  int _session = 0; // bumps on every connect/disconnect
+  DateTime _lastStatusAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _watchdog;
+  AppLifecycleListener? _lifecycle;
+  String? lastError;
+  String? _connectedId;
+
+  // ---- servers ----
+  List<VpnServer> _public = [];
+  List<VpnServer> _vipUnlocked = [];
+  List<VpnServer> custom = [];
+  final Map<String, int> pings = {}; // -1 = timeout
+  final Set<String> pinging = {};
+  bool loadingServers = false;
+  String? serversError;
+  String? _selectedId;
+
+  /// true when the server list says this build is too old.
+  bool get updateRequired => Api.minBuild > AppConfig.appBuild;
+
+  // ---- VIP ----
+  String? vipKey;
+  DateTime? vipExpires;
+
+  bool get isVip =>
+      vipKey != null && vipExpires != null && vipExpires!.isAfter(DateTime.now());
+
+  String get state => status.state; // CONNECTED / CONNECTING / DISCONNECTED
+  // Show Connected as soon as the tunnel is up (fast). The traffic check runs
+  // in the background and drops the connection if nothing gets through.
+  bool get isConnected => state == 'CONNECTED';
+  bool get isConnecting => !isConnected && (_busy || state == 'CONNECTING');
+
+  List<VpnServer> get freeServers =>
+      _public.where((s) => s.tier == ServerTier.free).toList();
+
+  /// VIP list: real links when unlocked, otherwise the public placeholders.
+  List<VpnServer> get vipServers {
+    if (isVip && _vipUnlocked.isNotEmpty) return _vipUnlocked;
+    return _public.where((s) => s.tier == ServerTier.vip).toList();
+  }
+
+  List<VpnServer> get allServers => [...freeServers, ...vipServers, ...custom];
+
+  VpnServer? get selected {
+    final all = allServers;
+    if (all.isEmpty) return null;
+    for (final s in all) {
+      if (s.id == _selectedId) return s;
+    }
+    // default: first free server
+    return freeServers.isNotEmpty ? freeServers.first : null;
+  }
+
+  // =================================================================
+  Future<void> init() async {
+    custom = storage.customServers;
+    _public = storage.cachedPublic;
+    _vipUnlocked = storage.cachedVip;
+    _selectedId = storage.selectedId;
+    vipKey = storage.vipKey;
+    vipExpires = storage.vipExpires;
+    notifyListeners();
+
+    try {
+      await _v2ray.initialize(
+        notificationIconResourceType: 'mipmap',
+        notificationIconResourceName: 'ic_launcher',
+      );
+    } catch (e) {
+      lastError = 'VPN engine init failed: $e';
+    }
+
+    unawaited(refreshServers());
+    unawaited(_recheckVip(force: vipKey == null));
+    _watchdog = Timer.periodic(const Duration(seconds: 3), (_) => checkStale());
+    // Status updates can pause while the app is in the background; don't
+    // count that pause as a dead tunnel when the user comes back.
+    _lifecycle = AppLifecycleListener(onResume: () => _lastStatusAt = DateTime.now());
+  }
+
+  /// The engine sends a status update every second while the tunnel runs.
+  /// If the VPN was stopped outside the app (notification button, Android
+  /// settings, another VPN app) that DISCONNECTED event can be missed and the
+  /// screen would keep saying "Connected". When updates stop arriving, we
+  /// treat the tunnel as down.
+  void checkStale() {
+    if (status.state != 'CONNECTED') return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    if (DateTime.now().difference(_lastStatusAt) < const Duration(seconds: 15)) return;
+    status = V2RayStatus();
+    _busy = false;
+    _verifying = false;
+    connectedDelay = null;
+    _connectedId = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _watchdog?.cancel();
+    _lifecycle?.dispose();
+    super.dispose();
+  }
+
+  void setNav(int i) {
+    navIndex = i;
+    notifyListeners();
+  }
+
+  void toggleTheme() {
+    darkTheme = !darkTheme;
+    storage.setDarkTheme(darkTheme);
+    notifyListeners();
+  }
+
+  void _onStatus(V2RayStatus s) {
+    // After the user taps Disconnect the engine keeps sending a few late
+    // CONNECTED/CONNECTING updates while it shuts down. Ignore them so the
+    // screen does not jump back to "Connecting…".
+    if (!_wantOn &&
+        s.state != 'DISCONNECTED' &&
+        DateTime.now().difference(_stoppedAt) < const Duration(seconds: 6)) {
+      return;
+    }
+    final wasRaw = status.state == 'CONNECTED';
+    status = s;
+    _lastStatusAt = DateTime.now();
+    if (s.state != 'CONNECTING') _busy = false;
+    if (s.state == 'DISCONNECTED') {
+      connectedDelay = null;
+      _connectedId = null;
+      _verifying = false;
+    }
+    if (!wasRaw && s.state == 'CONNECTED') {
+      _verifying = true; // confirm the tunnel actually carries traffic
+      unawaited(measureConnectedDelay());
+    }
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------- servers
+  Future<void> refreshServers() async {
+    loadingServers = true;
+    serversError = null;
+    notifyListeners();
+    try {
+      final list = await Api.fetchPublicServers();
+      _public = list.where((s) => s.tier != ServerTier.custom).toList();
+      await storage.savePublic(_public);
+    } catch (e) {
+      serversError = 'Could not load server list';
+    }
+    await _recheckVip(force: true);
+    loadingServers = false;
+    notifyListeners();
+    unawaited(pingList(allServers.where((s) => !pings.containsKey(s.id)).toList()));
+  }
+
+  Future<void> pingList(List<VpnServer> list) async {
+    final targets = list.where((s) => s.host != null && s.port != null).toList();
+    for (final s in targets) {
+      pinging.add(s.id);
+    }
+    notifyListeners();
+    await PingService.runPool(
+      targets
+          .map((s) => () async {
+                final ms = await PingService.tcpPing(s.host!, s.port!);
+                pings[s.id] = ms;
+                pinging.remove(s.id);
+                notifyListeners();
+              })
+          .toList(),
+    );
+  }
+
+  // ---------------------------------------------------------- custom
+  /// Adds every supported link found in [text]. Also understands a base64
+  /// subscription blob. Returns how many servers were added.
+  Future<int> addCustomFromText(String text) async {
+    var body = text.trim();
+    if (!body.contains('://')) {
+      try {
+        body = utf8.decode(base64.decode(base64.normalize(body.replaceAll(RegExp(r'\s'), ''))));
+      } catch (_) {}
+    }
+    final links = body
+        .split(RegExp(r'[\s]+'))
+        .map((e) => e.trim())
+        .where(VpnServer.isSupportedLink);
+    var added = 0;
+    final newOnes = <VpnServer>[];
+    for (final l in links) {
+      final s = VpnServer.fromLink(l);
+      if (s == null) continue;
+      if (custom.any((c) => c.link == s.link)) continue;
+      custom.add(s);
+      newOnes.add(s);
+      added++;
+    }
+    if (added > 0) {
+      await storage.saveCustom(custom);
+      notifyListeners();
+      unawaited(pingList(newOnes));
+    }
+    return added;
+  }
+
+  Future<void> removeCustom(VpnServer s) async {
+    custom.removeWhere((c) => c.id == s.id);
+    await storage.saveCustom(custom);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------- selection
+  /// Returns false if the server is VIP and the user has no VIP.
+  Future<bool> select(VpnServer s) async {
+    if (s.isVip && (!isVip || !s.hasLink)) return false;
+    _selectedId = s.id;
+    await storage.setSelectedId(s.id);
+    notifyListeners();
+    if (isConnected && _connectedId != s.id) {
+      await disconnect();
+      await Future.delayed(const Duration(milliseconds: 600));
+      await connect();
+    }
+    return true;
+  }
+
+  // ---------------------------------------------------------- connect
+  Future<ConnectResult> toggle() async {
+    if (isConnected || isConnecting) {
+      await disconnect();
+      return ConnectResult.ok;
+    }
+    return connect();
+  }
+
+  Future<ConnectResult> connect() async {
+    final s = selected;
+    if (s == null) return ConnectResult.noServer;
+    if (s.isVip && (!isVip || !s.hasLink)) return ConnectResult.needVip;
+    lastError = null;
+    _session++;
+    try {
+      final parser = V2ray.parseFromURL(s.link);
+      final config = parser.getFullConfiguration();
+      if (!await _v2ray.requestPermission()) {
+        return ConnectResult.permissionDenied;
+      }
+      _busy = true;
+      _wantOn = true;
+      notifyListeners();
+      await _v2ray.startV2Ray(
+        remark: s.name,
+        config: config,
+        blockedApps: null,
+        bypassSubnets: AppConfig.bypassLan ? _lanBypassSubnets : null,
+        proxyOnly: false,
+        notificationDisconnectButtonName: 'DISCONNECT',
+      );
+      _connectedId = s.id;
+      // Safety: if no CONNECTED event arrives, stop showing the spinner.
+      Future.delayed(const Duration(seconds: 20), () {
+        if (_busy && !isConnected) {
+          _busy = false;
+          notifyListeners();
+        }
+      });
+      return ConnectResult.ok;
+    } on ArgumentError {
+      _busy = false;
+      _wantOn = false;
+      lastError = 'This server link is not valid';
+      notifyListeners();
+      return ConnectResult.badLink;
+    } catch (e) {
+      _busy = false;
+      _wantOn = false;
+      lastError = e.toString();
+      notifyListeners();
+      return ConnectResult.error;
+    }
+  }
+
+  Future<void> disconnect() async {
+    _wantOn = false;
+    _stoppedAt = DateTime.now();
+    _session++;
+    _busy = false;
+    _verifying = false;
+    status = V2RayStatus();
+    connectedDelay = null;
+    _connectedId = null;
+    notifyListeners(); // update the screen at once, before the engine stops
+    try {
+      await _v2ray.stopV2Ray();
+    } catch (_) {}
+    _busy = false;
+    _verifying = false;
+    status = V2RayStatus();
+    connectedDelay = null;
+    _connectedId = null;
+    notifyListeners();
+  }
+
+  Future<void> measureConnectedDelay() async {
+    // Ask the real delay through the tunnel a few times. A server that
+    // connects but passes no traffic returns -1 (or throws) every time;
+    // in that case we drop the connection instead of showing "Connected".
+    final session = _session;
+    bool stale() => session != _session || state != 'CONNECTED';
+    int d = -1;
+    for (var i = 0; i < 3; i++) {
+      if (stale()) return; // user disconnected or switched server
+      try {
+        d = await _v2ray
+            .getConnectedServerDelay()
+            .timeout(const Duration(seconds: 10), onTimeout: () => -1);
+      } catch (_) {
+        d = -1;
+      }
+      if (d > 0) break;
+      await Future.delayed(const Duration(seconds: 1));
+    }
+    if (stale()) return;
+    if (d > 0) {
+      connectedDelay = d;
+      _verifying = false;
+      notifyListeners();
+    } else if (status.download > 2048) {
+      // The ping test failed (slow or blocked test URL) but real data is
+      // coming back through the tunnel, so the connection works. Keep it.
+      _verifying = false;
+      notifyListeners();
+    } else {
+      // Tunnel is up but nothing gets through: treat as a failed connection.
+      lastError = 'Server connected but no internet. Try another server.';
+      connectedDelay = null;
+      await disconnect();
+    }
+  }
+
+  // ---------------------------------------------------------- VIP
+  /// Asks the Worker whether the owner turned VIP on for this device ID.
+  Future<VipResult> activateVip() async {
+    final r = await Api.checkVip('', storage.deviceId);
+    if (r.ok) {
+      vipKey = storage.deviceId;
+      vipExpires = r.expires;
+      _vipUnlocked = r.servers;
+      await storage.saveVipKey(vipKey!, vipExpires!);
+      await storage.saveVip(_vipUnlocked);
+      notifyListeners();
+      unawaited(pingList(_vipUnlocked));
+    }
+    return r;
+  }
+
+  /// Checks this device's VIP on start, on refresh, and every few hours.
+  Future<void> _recheckVip({bool force = false}) async {
+    final last = storage.vipCheckedAt;
+    if (!force && vipKey != null && last != null &&
+        DateTime.now().difference(last) < AppConfig.vipRecheck) {
+      return;
+    }
+    final r = await Api.checkVip('', storage.deviceId);
+    if (r.ok) {
+      final first = vipKey == null;
+      vipKey = storage.deviceId;
+      vipExpires = r.expires;
+      _vipUnlocked = r.servers;
+      await storage.saveVipKey(vipKey!, r.expires!);
+      await storage.saveVip(_vipUnlocked);
+      if (first) unawaited(pingList(_vipUnlocked));
+    } else if (r.invalid && vipKey != null) {
+      await logoutVip();
+    }
+    notifyListeners();
+  }
+
+  Future<void> logoutVip() async {
+    vipKey = null;
+    vipExpires = null;
+    _vipUnlocked = [];
+    await storage.clearVip();
+    final s = selected;
+    if (s != null && s.isVip && isConnected) await disconnect();
+    notifyListeners();
+  }
+}
