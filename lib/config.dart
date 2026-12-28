@@ -40,6 +40,9 @@ class AppConfig {
 
   /// TCP ping timeout and colour thresholds (milliseconds).
   static const Duration pingTimeout = Duration(seconds: 3);
+
+  /// URL fetched through each server for the real ping.
+  static const String delayTestUrl = 'https://www.google.com/generate_204';
   static const int pingGoodMs = 300;
   static const int pingOkMs = 800;
 

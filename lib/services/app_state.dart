@@ -200,8 +200,11 @@ class AppState extends ChangeNotifier {
     unawaited(pingList(allServers.where((s) => !pings.containsKey(s.id)).toList()));
   }
 
+  /// Real ping: sends a small web request THROUGH each server (like
+  /// v2rayNG's "real delay"). A server that is reachable but passes no
+  /// traffic now shows red instead of a fake green TCP ping.
   Future<void> pingList(List<VpnServer> list) async {
-    final targets = list.where((s) => s.host != null && s.port != null).toList();
+    final targets = list.where((s) => s.hasLink || (s.host != null && s.port != null)).toList();
     for (final s in targets) {
       pinging.add(s.id);
     }
@@ -209,13 +212,30 @@ class AppState extends ChangeNotifier {
     await PingService.runPool(
       targets
           .map((s) => () async {
-                final ms = await PingService.tcpPing(s.host!, s.port!);
+                final ms = await _realDelay(s);
                 pings[s.id] = ms;
                 pinging.remove(s.id);
                 notifyListeners();
               })
           .toList(),
+      concurrency: 3,
     );
+  }
+
+  Future<int> _realDelay(VpnServer s) async {
+    if (s.hasLink) {
+      try {
+        final config = V2ray.parseFromURL(s.link).getFullConfiguration();
+        final d = await _v2ray
+            .getServerDelay(config: config, url: AppConfig.delayTestUrl)
+            .timeout(const Duration(seconds: 10), onTimeout: () => -1);
+        return d > 0 ? d : -1;
+      } catch (_) {
+        // fall through to TCP ping
+      }
+    }
+    if (s.host == null || s.port == null) return -1;
+    return PingService.tcpPing(s.host!, s.port!);
   }
 
   // ---------------------------------------------------------- custom
