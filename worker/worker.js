@@ -4,6 +4,7 @@
  * Bindings (Worker → Settings → Bindings / Variables):
  *   VIP_KV       KV namespace   (required)
  *   ADMIN_TOKEN  secret text    (required for /admin/* URLs)
+ *   VIP_SERVERS  secret text    (VIP server list JSON; easiest place. KV 'vip_servers' is the fallback)
  *
  * KV entries:
  *   vip_servers        -> JSON array: [{"name":"VIP Singapore","country":"SG","link":"vless://..."}]
@@ -49,7 +50,8 @@ async function readRecord(env, key) {
 }
 
 async function vipServers(env) {
-  const raw = await env.VIP_KV.get('vip_servers');
+  // 1) Secret VIP_SERVERS (Settings -> Variables and Secrets), 2) KV 'vip_servers'.
+  const raw = (env.VIP_SERVERS && String(env.VIP_SERVERS).trim()) || await env.VIP_KV.get('vip_servers');
   if (!raw) return [];
   try {
     const list = JSON.parse(raw);
@@ -157,7 +159,7 @@ async function handleAdmin(url, request, env) {
       try { list = await request.json(); } catch { return json({ ok: false, error: 'bad JSON' }, 400); }
       if (!Array.isArray(list)) return json({ ok: false, error: 'send a JSON array' }, 400);
       await env.VIP_KV.put('vip_servers', JSON.stringify(list));
-      return json({ ok: true, count: list.length });
+      return json({ ok: true, count: list.length, note: env.VIP_SERVERS ? 'VIP_SERVERS secret is set and is used first' : undefined });
     }
     return json({ ok: true, servers: await vipServers(env) });
   }

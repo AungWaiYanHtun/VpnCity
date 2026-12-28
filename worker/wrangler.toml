@@ -6,6 +6,6 @@ compatibility_date = "2026-12-01"
 
 [[kv_namespaces]]
 binding = "VIP_KV"
-id = "PASTE_YOUR_KV_NAMESPACE_ID_HERE"
+id = "7dbe0513ae854f6ea9b731ca526fc986"
 
 # Set the admin password with:  npx wrangler secret put ADMIN_TOKEN
