@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'config.dart';
+import 'services/api.dart';
 import 'services/app_state.dart';
 import 'services/storage.dart';
 import 'ui/app_scope.dart';
@@ -50,6 +52,7 @@ class RootShell extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     SystemChrome.setSystemUIOverlayStyle(
         dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark);
+    if (app.updateRequired) return const UpdateRequiredPage();
     return Scaffold(
       appBar: AppBar(
         title: Text.rich(
@@ -82,6 +85,43 @@ class RootShell extends StatelessWidget {
           NavigationDestination(icon: Icon(Icons.dns_rounded), label: 'Servers'),
           NavigationDestination(icon: Icon(Icons.workspace_premium_rounded), label: 'VIP'),
         ],
+      ),
+    );
+  }
+}
+
+/// Shown instead of the app when servers_v2.json has a bigger "min_build".
+class UpdateRequiredPage extends StatelessWidget {
+  const UpdateRequiredPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final url = Api.updateUrl ?? AppConfig.telegramUrl;
+    final msg = Api.updateMessage ??
+        'App အသစ်ထွက်ပါပြီ။ ဆက်သုံးရန် App အသစ်ကို ဒေါင်းလုဒ်လုပ်ပါ။\n'
+            'A new version is available. Please update to keep using VPN City.';
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.system_update_rounded, size: 72, color: AppColors.gold),
+              const SizedBox(height: 20),
+              const Text('Update required',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              Text(msg, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+              const SizedBox(height: 28),
+              FilledButton.icon(
+                onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+                icon: const Icon(Icons.download_rounded),
+                label: const Text('Download new app'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

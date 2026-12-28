@@ -12,7 +12,12 @@ class AppConfig {
   /// Host `hosting/servers.json` on GitHub (raw link), Gist (raw link)
   /// or Cloudflare Pages and paste the URL here.
   static const String serversJsonUrl =
-      'https://raw.githubusercontent.com/AungWaiYanHtun/VpnCity/main/hosting/servers.json';
+      'https://raw.githubusercontent.com/AungWaiYanHtun/VpnCity/main/hosting/servers_v2.json';
+
+  /// This app's build number. Keep it equal to the number after '+' in
+  /// pubspec.yaml `version:` (1.0.1+2 -> 2). If servers_v2.json says
+  /// "min_build" is bigger than this, the app shows "Update required".
+  static const int appBuild = 2;
 
   /// Cloudflare Worker that checks VIP keys and returns VIP links.
   /// (see worker/worker.js). No trailing slash.
