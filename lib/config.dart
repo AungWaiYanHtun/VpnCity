@@ -35,8 +35,8 @@ class AppConfig {
 • 6 Months –  \$15
 
 ✓ Fast VIP servers, no limits
-✓ 1 key = up to 2 devices
-Pay on Telegram and you get your key in minutes.''';
+✓ Copy your Device ID below and send it on Telegram
+✓ VIP turns on in minutes after payment''';
 
   /// TCP ping timeout and colour thresholds (milliseconds).
   static const Duration pingTimeout = Duration(seconds: 3);

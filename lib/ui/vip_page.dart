@@ -13,28 +13,26 @@ class VipPage extends StatefulWidget {
 }
 
 class _VipPageState extends State<VipPage> {
-  final _key = TextEditingController();
   bool _busy = false;
 
-  @override
-  void dispose() {
-    _key.dispose();
-    super.dispose();
-  }
-
-  Future<void> _activate() async {
-    final key = _key.text.trim();
-    if (key.isEmpty) return;
-    FocusScope.of(context).unfocus();
+  Future<void> _check() async {
     setState(() => _busy = true);
     final app = AppScope.of(context);
-    final r = await app.activateVip(key);
+    final r = await app.activateVip();
     if (!mounted) return;
     setState(() => _busy = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(r.ok ? 'VIP activated 🎉' : (r.message ?? 'Activation failed')),
+      content: Text(r.ok
+          ? 'VIP activated 🎉'
+          : (r.invalid ? 'VIP is not on for this device yet' : (r.message ?? 'Check failed'))),
     ));
-    if (r.ok) _key.clear();
+  }
+
+  Future<void> _copyId(String id) async {
+    await Clipboard.setData(ClipboardData(text: id));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Device ID copied')));
   }
 
   Future<void> _openTelegram() async {
@@ -97,40 +95,40 @@ class _VipPageState extends State<VipPage> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(active ? 'Your key' : 'Activate key',
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const Text('Your Device ID',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             const SizedBox(height: 10),
-            if (active) ...[
-              SelectableText(app.vipKey ?? '', style: const TextStyle(fontFamily: 'monospace')),
-              const SizedBox(height: 10),
-              OutlinedButton(onPressed: app.logoutVip, child: const Text('Remove key')),
-            ] else ...[
-              TextField(
-                controller: _key,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _activate(),
-                decoration: InputDecoration(
-                  hintText: 'VC-XXXX-XXXX-XXXX',
-                  prefixIcon: const Icon(Icons.vpn_key_rounded, color: AppColors.gold),
-                  suffixIcon: IconButton(
-                    tooltip: 'Paste',
-                    icon: const Icon(Icons.content_paste_rounded),
-                    onPressed: () async {
-                      final d = await Clipboard.getData(Clipboard.kTextPlain);
-                      if (d?.text != null) _key.text = d!.text!.trim();
-                    },
-                  ),
-                ),
+            Row(children: [
+              Expanded(
+                child: SelectableText(app.storage.deviceId,
+                    style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 24,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2,
+                        color: AppColors.gold)),
               ),
-              const SizedBox(height: 10),
-              FilledButton(
-                onPressed: _busy ? null : _activate,
-                child: _busy
-                    ? const SizedBox(
-                        width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Activate'),
+              IconButton(
+                tooltip: 'Copy',
+                icon: const Icon(Icons.copy_rounded),
+                onPressed: () => _copyId(app.storage.deviceId),
               ),
-            ],
+            ]),
+            const SizedBox(height: 6),
+            Text(
+              active
+                  ? 'VIP is on for this device.'
+                  : 'Send this ID on Telegram. After payment, tap Check VIP.',
+              style: const TextStyle(color: Colors.grey),
+            ),
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: _busy ? null : _check,
+              child: _busy
+                  ? const SizedBox(
+                      width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(active ? 'Refresh VIP' : 'Check VIP'),
+            ),
           ]),
         ),
       ),
@@ -143,11 +141,6 @@ class _VipPageState extends State<VipPage> {
         onPressed: _openTelegram,
         icon: const Icon(Icons.send_rounded),
         label: const Text('Buy on Telegram'),
-      ),
-      const SizedBox(height: 16),
-      Center(
-        child: SelectableText('Device ID: ${app.storage.deviceId}',
-            style: const TextStyle(color: Colors.grey, fontSize: 11)),
       ),
     ]);
   }

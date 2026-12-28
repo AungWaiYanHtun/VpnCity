@@ -10,12 +10,18 @@
  *   vip_servers        -> JSON array: [{"name":"VIP Singapore","country":"SG","link":"vless://..."}]
  *   key:<THE-KEY>      -> JSON: {"expires":"2027-01-31T23:59:59Z","maxDevices":2,"devices":[],"note":"Ko Aung"}
  *
+ *   dev:<DEVICE-ID>    -> JSON: {"expires":"2027-01-28T...Z","note":"Ko Aung","created":"..."}
+ *
  * App endpoint:
- *   POST /vip   body {"key":"VC-XXXX-XXXX-XXXX","device":"<random id>"}
+ *   POST /vip   body {"device":"K7PM-Q2XD"}            (device-ID VIP, current app)
+ *               body {"key":"VC-XXXX-XXXX-XXXX","device":"..."}  (old key VIP)
  *       200 {"ok":true,"expires":"...","servers":[...]}
  *       403 {"ok":false,"error":"..."}
  *
- * Admin endpoints (open in a phone browser, add ?token=ADMIN_TOKEN):
+ * Admin endpoints (open in a phone browser, add &token=ADMIN_TOKEN):
+ *   /admin/add?id=K7PM-Q2XD&days=30&note=Name       -> VIP on for a device (adds days if already on)
+ *   /admin/del?id=K7PM-Q2XD                         -> VIP off for a device
+ *   /admin/list                                     -> all VIP devices
  *   /admin/addkey?days=30&devices=2&note=Name      -> creates a new key (or &key=MYKEY)
  *   /admin/extend?key=VC-...&days=30                -> adds days to a key
  *   /admin/delkey?key=VC-...                        -> deletes a key
@@ -61,12 +67,34 @@ async function vipServers(env) {
   }
 }
 
+function cleanId(v) {
+  return String(v || '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 64);
+}
+
+async function readDevice(env, id) {
+  const raw = await env.VIP_KV.get('dev:' + id);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
 async function handleVip(request, env) {
   let body = {};
   try { body = await request.json(); } catch { /* ignore */ }
   const key = cleanKey(body.key);
   const device = String(body.device || '').slice(0, 64);
-  if (!key) return json({ ok: false, error: 'Enter your key' }, 403);
+
+  if (!key) {
+    // Device-ID VIP: the owner turned VIP on with /admin/add?id=...
+    const id = cleanId(device);
+    if (!id) return json({ ok: false, error: 'No device ID' }, 403);
+    const rec = await readDevice(env, id);
+    if (!rec) return json({ ok: false, error: 'VIP is not on for this device' }, 403);
+    const exp = new Date(rec.expires);
+    if (isNaN(exp) || exp.getTime() < Date.now()) {
+      return json({ ok: false, error: 'VIP expired' }, 403);
+    }
+    return json({ ok: true, expires: exp.toISOString(), servers: await vipServers(env) });
+  }
 
   const rec = await readRecord(env, key);
   if (!rec) return json({ ok: false, error: 'Invalid key' }, 403);
@@ -99,6 +127,41 @@ async function handleAdmin(url, request, env) {
   }
   const p = url.searchParams;
   const action = url.pathname.replace(/^\/admin\/?/, '');
+
+  if (action === 'add') {
+    const id = cleanId(p.get('id'));
+    if (!id) return json({ ok: false, error: 'add &id=DEVICE-ID' }, 400);
+    const days = Number(p.get('days') || 30);
+    const old = await readDevice(env, id);
+    const base = Math.max(Date.now(), old ? (new Date(old.expires).getTime() || 0) : 0);
+    const rec = {
+      expires: new Date(base + days * 86400000).toISOString(),
+      note: p.get('note') || (old && old.note) || '',
+      created: (old && old.created) || new Date().toISOString(),
+    };
+    await env.VIP_KV.put('dev:' + id, JSON.stringify(rec));
+    return json({ ok: true, id, ...rec });
+  }
+
+  if (action === 'del') {
+    const id = cleanId(p.get('id'));
+    await env.VIP_KV.delete('dev:' + id);
+    return json({ ok: true, deleted: id });
+  }
+
+  if (action === 'list') {
+    const out = [];
+    let cursor;
+    do {
+      const page = await env.VIP_KV.list({ prefix: 'dev:', cursor });
+      for (const k of page.keys) {
+        const id = k.name.slice(4);
+        out.push({ id, ...(await readDevice(env, id)) });
+      }
+      cursor = page.list_complete ? undefined : page.cursor;
+    } while (cursor);
+    return json({ ok: true, count: out.length, devices: out });
+  }
 
   if (action === 'addkey') {
     const key = cleanKey(p.get('key')) || newKey();

@@ -21,7 +21,7 @@ class Storage {
   static const _kVipKey = 'vip_key';
   static const _kVipExpires = 'vip_expires';
   static const _kVipChecked = 'vip_checked';
-  static const _kDeviceId = 'device_id';
+  static const _kDeviceCode = 'device_code';
 
   List<VpnServer> _readList(String key, {ServerTier? tier}) {
     final raw = _p.getString(key);
@@ -81,14 +81,16 @@ class Storage {
     await _p.remove(_kVipCache);
   }
 
-  /// Random id for this install; the Worker uses it to limit devices per key.
+  /// Short id for this install, e.g. "K7PM-Q2XD". The customer sends it to
+  /// the owner on Telegram and the owner turns VIP on for this id.
   String get deviceId {
-    var id = _p.getString(_kDeviceId);
-    if (id == null) {
+    var id = _p.getString(_kDeviceCode);
+    if (id == null || id.length != 9) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
       final r = Random.secure();
-      id = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0'))
-          .join();
-      _p.setString(_kDeviceId, id);
+      final s = List.generate(8, (_) => chars[r.nextInt(chars.length)]).join();
+      id = '${s.substring(0, 4)}-${s.substring(4)}';
+      _p.setString(_kDeviceCode, id);
     }
     return id;
   }

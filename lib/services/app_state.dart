@@ -115,7 +115,7 @@ class AppState extends ChangeNotifier {
     }
 
     unawaited(refreshServers());
-    if (vipKey != null) unawaited(_recheckVip());
+    unawaited(_recheckVip(force: vipKey == null));
     _watchdog = Timer.periodic(const Duration(seconds: 3), (_) => checkStale());
     // Status updates can pause while the app is in the background; don't
     // count that pause as a dead tunnel when the user comes back.
@@ -194,7 +194,7 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       serversError = 'Could not load server list';
     }
-    if (isVip) await _recheckVip(force: true);
+    await _recheckVip(force: true);
     loadingServers = false;
     notifyListeners();
     unawaited(pingList(allServers.where((s) => !pings.containsKey(s.id)).toList()));
@@ -386,10 +386,11 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------- VIP
-  Future<VipResult> activateVip(String key) async {
-    final r = await Api.checkVip(key, storage.deviceId);
+  /// Asks the Worker whether the owner turned VIP on for this device ID.
+  Future<VipResult> activateVip() async {
+    final r = await Api.checkVip('', storage.deviceId);
     if (r.ok) {
-      vipKey = key.trim();
+      vipKey = storage.deviceId;
       vipExpires = r.expires;
       _vipUnlocked = r.servers;
       await storage.saveVipKey(vipKey!, vipExpires!);
@@ -400,20 +401,23 @@ class AppState extends ChangeNotifier {
     return r;
   }
 
+  /// Checks this device's VIP on start, on refresh, and every few hours.
   Future<void> _recheckVip({bool force = false}) async {
-    final key = vipKey;
-    if (key == null) return;
     final last = storage.vipCheckedAt;
-    if (!force && last != null && DateTime.now().difference(last) < AppConfig.vipRecheck) {
+    if (!force && vipKey != null && last != null &&
+        DateTime.now().difference(last) < AppConfig.vipRecheck) {
       return;
     }
-    final r = await Api.checkVip(key, storage.deviceId);
+    final r = await Api.checkVip('', storage.deviceId);
     if (r.ok) {
+      final first = vipKey == null;
+      vipKey = storage.deviceId;
       vipExpires = r.expires;
       _vipUnlocked = r.servers;
-      await storage.saveVipKey(key, r.expires!);
+      await storage.saveVipKey(vipKey!, r.expires!);
       await storage.saveVip(_vipUnlocked);
-    } else if (r.invalid) {
+      if (first) unawaited(pingList(_vipUnlocked));
+    } else if (r.invalid && vipKey != null) {
       await logoutVip();
     }
     notifyListeners();
