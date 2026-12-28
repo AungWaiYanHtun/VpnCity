@@ -43,10 +43,21 @@ class Api {
   static List<VpnServer> parseServerList(String body, {ServerTier? forceTier}) {
     final decoded = jsonDecode(body);
     final List list = decoded is Map ? (decoded['servers'] as List? ?? []) : decoded as List;
+    final now = DateTime.now();
     return list
         .whereType<Map>()
+        .where((e) => !_isExpired(e['expires'], now))
         .map((e) => VpnServer.fromJson(Map<String, dynamic>.from(e), forceTier: forceTier))
         .toList();
+  }
+
+  /// A server with an `expires` value (e.g. "2027-01-01T11:49:05") in the
+  /// past is hidden automatically. No `expires` = never expires.
+  static bool _isExpired(dynamic v, DateTime now) {
+    if (v == null) return false;
+    final t = DateTime.tryParse(v.toString().trim().replaceFirst(' ', 'T'));
+    if (t == null) return false;
+    return now.isAfter(t);
   }
 
   /// Asks the Worker whether [key] is valid. On success returns the expiry
