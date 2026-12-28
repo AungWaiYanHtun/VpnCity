@@ -27,6 +27,11 @@ class VipResult {
 class Api {
   static const _timeout = Duration(seconds: 15);
 
+  /// Filled from servers_v2.json on every refresh.
+  static int minBuild = 0;
+  static String? updateUrl;
+  static String? updateMessage;
+
   /// Downloads the public servers.json. Accepts either
   /// `{"servers":[...]}` or a bare `[...]`.
   static Future<List<VpnServer>> fetchPublicServers() async {
@@ -42,6 +47,11 @@ class Api {
 
   static List<VpnServer> parseServerList(String body, {ServerTier? forceTier}) {
     final decoded = jsonDecode(body);
+    if (decoded is Map && forceTier == null) {
+      minBuild = int.tryParse('${decoded['min_build'] ?? 0}') ?? 0;
+      updateUrl = decoded['update_url']?.toString();
+      updateMessage = decoded['update_message']?.toString();
+    }
     final List list = decoded is Map ? (decoded['servers'] as List? ?? []) : decoded as List;
     final now = DateTime.now();
     return list

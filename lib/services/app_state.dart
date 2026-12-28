@@ -58,6 +58,9 @@ class AppState extends ChangeNotifier {
   String? serversError;
   String? _selectedId;
 
+  /// true when the server list says this build is too old.
+  bool get updateRequired => Api.minBuild > AppConfig.appBuild;
+
   // ---- VIP ----
   String? vipKey;
   DateTime? vipExpires;
