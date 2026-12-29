@@ -101,13 +101,16 @@ class _ServersViewState extends State<ServersView> with SingleTickerProviderStat
     final app = AppScope.of(context);
     final selectedId = app.selected?.id;
     // Free tab: hide servers whose ping test failed (dead), fastest first.
-    bool dead(s) =>
-        app.pings[s.id] == -1 && !app.pinging.contains(s.id) && s.id != selectedId;
+    // Free tab: never hide servers (a weak phone signal made them all
+    // vanish). Fastest first, Weak next, Timeout last.
     int rank(s) {
       final p = app.pings[s.id];
-      return (p == null || p < 0) ? 1 << 30 : p;
+      if (p == null) return 1 << 28;
+      if (p == -2) return 1 << 29;
+      if (p < 0) return 1 << 30;
+      return p;
     }
-    final freeAlive = app.freeServers.where((s) => !dead(s)).toList()
+    final freeAlive = app.freeServers.toList()
       ..sort((a, b) => rank(a).compareTo(rank(b)));
     final lists = [freeAlive, app.vipServers, app.custom];
     final current = _filter(lists[_tabs.index]);
