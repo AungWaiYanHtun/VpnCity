@@ -21,7 +21,7 @@ class AppConfig {
   /// Cloudflare Worker that checks VIP keys and returns VIP links.
   /// (see worker/worker.js). No trailing slash.
   static const String vipApiUrl =
-      'https://vpncity.aungwaiyanhtun786.workers.dev';
+      'https://vpncity-worker.aungwaiyanhtun786.workers.dev';
 
   /// "Buy on Telegram" button opens this link.
   static const String telegramUrl = 'https://t.me/JoeYDYer';
