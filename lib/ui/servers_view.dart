@@ -99,15 +99,24 @@ class _ServersViewState extends State<ServersView> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final lists = [app.freeServers, app.vipServers, app.custom];
-    final current = _filter(lists[_tabs.index]);
     final selectedId = app.selected?.id;
+    // Free tab: hide servers whose ping test failed (dead), fastest first.
+    bool dead(s) =>
+        app.pings[s.id] == -1 && !app.pinging.contains(s.id) && s.id != selectedId;
+    int rank(s) {
+      final p = app.pings[s.id];
+      return (p == null || p < 0) ? 1 << 30 : p;
+    }
+    final freeAlive = app.freeServers.where((s) => !dead(s)).toList()
+      ..sort((a, b) => rank(a).compareTo(rank(b)));
+    final lists = [freeAlive, app.vipServers, app.custom];
+    final current = _filter(lists[_tabs.index]);
 
     return Column(children: [
       TabBar(
         controller: _tabs,
         tabs: [
-          Tab(text: 'Free ${app.freeServers.length}'),
+          Tab(text: 'Free ${freeAlive.length}'),
           Tab(text: 'VIP ${app.vipServers.length}'),
           Tab(text: 'Custom ${app.custom.length}'),
         ],
