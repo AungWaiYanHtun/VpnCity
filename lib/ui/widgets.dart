@@ -42,8 +42,11 @@ class PingLabel extends StatelessWidget {
     if (locked && ms == null) {
       return const Icon(Icons.lock_rounded, size: 18, color: AppColors.gold);
     }
-    final text = ms == null ? '-- ms' : (ms! < 0 ? 'Timeout' : '$ms ms');
-    final c = pingColor(ms);
+    final weak = ms == -2; // port open, test request failed
+    final text = ms == null
+        ? '-- ms'
+        : (weak ? 'Weak' : (ms! < 0 ? 'Timeout' : '$ms ms'));
+    final c = weak ? AppColors.ok : pingColor(ms);
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(Icons.signal_cellular_alt_rounded, size: 16, color: c),
       const SizedBox(width: 4),

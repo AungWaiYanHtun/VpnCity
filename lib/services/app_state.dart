@@ -192,9 +192,25 @@ class AppState extends ChangeNotifier {
 
   // ---------------------------------------------------------- servers
   Future<void> refreshServers() async {
+    if (loadingServers) return;
     loadingServers = true;
     serversError = null;
     notifyListeners();
+    try {
+      // Free list and VIP check run side by side, so the spinner stops fast.
+      await Future.wait([
+        _loadPublic(),
+        _recheckVip(force: true).catchError((_) {}),
+      ]).timeout(const Duration(seconds: 25), onTimeout: () => []);
+    } finally {
+      loadingServers = false;
+      notifyListeners();
+    }
+    // Re-test everything after a refresh (links may have changed).
+    unawaited(pingList(allServers));
+  }
+
+  Future<void> _loadPublic() async {
     try {
       final list = await Api.fetchPublicServers(storage.deviceId,
           connected: isConnected);
@@ -210,17 +226,17 @@ class AppState extends ChangeNotifier {
       }
       if (_public.isEmpty) serversError = 'Could not load server list';
     }
-    await _recheckVip(force: true);
-    loadingServers = false;
-    notifyListeners();
-    unawaited(pingList(allServers.where((s) => !pings.containsKey(s.id)).toList()));
   }
 
   /// Real ping: sends a small web request THROUGH each server (like
   /// v2rayNG's "real delay"). A server that is reachable but passes no
   /// traffic now shows red instead of a fake green TCP ping.
   Future<void> pingList(List<VpnServer> list) async {
-    final targets = list.where((s) => s.hasLink || (s.host != null && s.port != null)).toList();
+    final targets = list
+        .where((s) => !pinging.contains(s.id))
+        .where((s) => s.hasLink || (s.host != null && s.port != null))
+        .toList();
+    if (targets.isEmpty) return;
     for (final s in targets) {
       pinging.add(s.id);
     }
@@ -251,23 +267,28 @@ class AppState extends ChangeNotifier {
     await PingService.runPool(
       alive
           .map((s) => () async {
-                final ms = await _realDelay(s);
-                pings[s.id] = ms;
+                var ms = await _realDelay(s);
+                // One retry: the engine's test sometimes fails once on
+                // mobile data even though the server is fine.
+                if (ms < 0) ms = await _realDelay(s);
+                // TCP answered but the test request failed: keep it visible
+                // as "Weak" instead of hiding a server that may still work.
+                pings[s.id] = ms < 0 ? -2 : ms;
                 pinging.remove(s.id);
                 notifyListeners();
               })
           .toList(),
-      concurrency: 6,
+      concurrency: 3,
     );
   }
 
   Future<int> _realDelay(VpnServer s) async {
     if (s.hasLink) {
       try {
-        final config = V2ray.parseFromURL(s.link).getFullConfiguration();
+        final config = _fixTransport(V2ray.parseFromURL(s.link).getFullConfiguration(), s.link);
         final d = await _v2ray
             .getServerDelay(config: config, url: AppConfig.delayTestUrl)
-            .timeout(const Duration(seconds: 6), onTimeout: () => -1);
+            .timeout(const Duration(seconds: 8), onTimeout: () => -1);
         return d > 0 ? d : -1;
       } catch (_) {
         // fall through to TCP ping
@@ -347,7 +368,7 @@ class AppState extends ChangeNotifier {
     _session++;
     try {
       final parser = V2ray.parseFromURL(s.link);
-      final config = _withHttpInbound(parser.getFullConfiguration());
+      final config = _withHttpInbound(_fixTransport(parser.getFullConfiguration(), s.link));
       if (!await _v2ray.requestPermission()) {
         return ConnectResult.permissionDenied;
       }
@@ -513,12 +534,35 @@ class AppState extends ChangeNotifier {
   /// Direct first; if the network blocks it and the VPN is on, ask again
   /// through the tunnel's local HTTP proxy.
   Future<VipResult> _checkVip() async {
-    var r = await Api.checkVip('', storage.deviceId);
-    if (!r.ok && !r.invalid && isConnected) {
+    // When the VPN is on, the direct request is usually blocked, so try
+    // through the tunnel first.
+    if (isConnected) {
       final p = await Api.checkVip('', storage.deviceId, viaProxy: true);
-      if (p.ok || p.invalid) r = p;
+      if (p.ok || p.invalid) return p;
     }
-    return r;
+    return Api.checkVip('', storage.deviceId);
+  }
+
+  /// The link parser does not know "httpupgrade": it leaves out the path and
+  /// host, so the server rejects the tunnel. Fill them in from the link.
+  String _fixTransport(String config, String link) {
+    try {
+      final q = Uri.parse(link.split('#').first).queryParameters;
+      if ((q['type'] ?? '') != 'httpupgrade') return config;
+      final j = jsonDecode(config) as Map<String, dynamic>;
+      final outs = j['outbounds'];
+      if (outs is List && outs.isNotEmpty && outs.first is Map) {
+        final o = outs.first as Map;
+        final ss = (o['streamSettings'] as Map?) ?? {};
+        ss['network'] = 'httpupgrade';
+        final host = (q['host'] ?? '').isNotEmpty ? q['host']! : Uri.parse(link).host;
+        ss['httpupgradeSettings'] = {'path': q['path'] ?? '/', 'host': host};
+        o['streamSettings'] = ss;
+      }
+      return jsonEncode(j);
+    } catch (_) {
+      return config;
+    }
   }
 
   /// Adds a local HTTP proxy inbound (127.0.0.1:10808) so the app itself
