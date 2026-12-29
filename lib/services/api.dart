@@ -41,7 +41,7 @@ class Api {
     Future<List<VpnServer>> fromWorker(bool viaProxy) async {
       final client = viaProxy
           ? IOClient(HttpClient()
-            ..findProxy = (_) => 'PROXY 127.0.0.1:$localHttpProxyPort'
+            ..findProxy = ((_) => 'PROXY 127.0.0.1:$localHttpProxyPort')
             ..connectionTimeout = const Duration(seconds: 10))
           : http.Client();
       try {
@@ -115,7 +115,7 @@ class Api {
       {bool viaProxy = false}) async {
     final client = viaProxy
         ? IOClient(HttpClient()
-          ..findProxy = (_) => 'PROXY 127.0.0.1:$localHttpProxyPort'
+          ..findProxy = ((_) => 'PROXY 127.0.0.1:$localHttpProxyPort')
           ..connectionTimeout = const Duration(seconds: 10))
         : http.Client();
     try {
