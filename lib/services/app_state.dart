@@ -45,6 +45,11 @@ class AppState extends ChangeNotifier {
   int _session = 0; // bumps on every connect/disconnect
   DateTime _lastStatusAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _watchdog;
+  Timer? _health;
+  int _healthFails = 0;
+  bool _reconnecting = false;
+  String? _lastConfig;
+  String _lastRemark = '';
   AppLifecycleListener? _lifecycle;
   String? lastError;
   String? _connectedId;
@@ -129,7 +134,7 @@ class AppState extends ChangeNotifier {
   /// screen would keep saying "Connected". When updates stop arriving, we
   /// treat the tunnel as down.
   void checkStale() {
-    if (status.state != 'CONNECTED') return;
+    if (status.state != 'CONNECTED' || _reconnecting) return;
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
     if (DateTime.now().difference(_lastStatusAt) < const Duration(seconds: 15)) return;
     status = V2RayStatus();
@@ -159,6 +164,8 @@ class AppState extends ChangeNotifier {
   }
 
   void _onStatus(V2RayStatus s) {
+    // Silent restart: keep showing "Connected" while the engine restarts.
+    if (_reconnecting && s.state != 'CONNECTED') return;
     // After the user taps Disconnect the engine keeps sending a few late
     // CONNECTED/CONNECTING updates while it shuts down. Ignore them so the
     // screen does not jump back to "Connecting…".
@@ -347,6 +354,8 @@ class AppState extends ChangeNotifier {
       _busy = true;
       _wantOn = true;
       notifyListeners();
+      _lastConfig = config;
+      _lastRemark = s.name;
       await _v2ray.startV2Ray(
         remark: s.name,
         config: config,
@@ -379,7 +388,65 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Every 30 s check that traffic still passes. Some networks silently drop
+  /// a long-lived tunnel while it still says "Connected"; after 2 failed
+  /// checks in a row, reconnect to the same server by itself.
+  void _startHealth() {
+    _health?.cancel();
+    _healthFails = 0;
+    _health = Timer.periodic(const Duration(seconds: 20), (_) async {
+      if (!_wantOn || _reconnecting || _busy) return;
+      int d;
+      try {
+        d = await _v2ray
+            .getConnectedServerDelay()
+            .timeout(const Duration(seconds: 8), onTimeout: () => -1);
+      } catch (_) {
+        d = -1;
+      }
+      if (!_wantOn || _reconnecting) return;
+      if (d > 0) {
+        _healthFails = 0;
+        connectedDelay = d;
+        notifyListeners();
+        return;
+      }
+      _healthFails++;
+      if (_healthFails >= 2) unawaited(_reconnect());
+    });
+  }
+
+  /// Restarts the engine quietly on the same server. The screen stays on
+  /// "Connected" and the timer keeps running; only stuck connections are
+  /// dropped.
+  Future<void> _reconnect() async {
+    final cfg = _lastConfig;
+    if (_reconnecting || cfg == null || !_wantOn) return;
+    _reconnecting = true;
+    try {
+      await _v2ray.stopV2Ray();
+      await Future.delayed(const Duration(milliseconds: 800));
+      if (!_wantOn) return;
+      await _v2ray.startV2Ray(
+        remark: _lastRemark,
+        config: cfg,
+        blockedApps: null,
+        bypassSubnets: AppConfig.bypassLan ? _lanBypassSubnets : null,
+        proxyOnly: false,
+        notificationDisconnectButtonName: 'DISCONNECT',
+      );
+      await Future.delayed(const Duration(seconds: 3));
+    } catch (_) {
+    } finally {
+      _lastStatusAt = DateTime.now();
+      _reconnecting = false;
+      _healthFails = 0;
+    }
+  }
+
   Future<void> disconnect() async {
+    _health?.cancel();
+    _health = null;
     _wantOn = false;
     _stoppedAt = DateTime.now();
     _session++;
@@ -424,6 +491,7 @@ class AppState extends ChangeNotifier {
       connectedDelay = d;
       _verifying = false;
       notifyListeners();
+      _startHealth();
       // VIP check may be blocked without the tunnel; retry now that it's up.
       if (!isVip) unawaited(_recheckVip(force: true));
       unawaited(refreshServers());
@@ -432,6 +500,7 @@ class AppState extends ChangeNotifier {
       // coming back through the tunnel, so the connection works. Keep it.
       _verifying = false;
       notifyListeners();
+      _startHealth();
     } else {
       // Tunnel is up but nothing gets through: treat as a failed connection.
       lastError = 'Server connected but no internet. Try another server.';
@@ -466,6 +535,23 @@ class AppState extends ChangeNotifier {
         'settings': {'allowTransparent': false},
       });
       j['inbounds'] = inbounds;
+      // Drop stuck connections quickly and keep the tunnel's TCP alive, so
+      // traffic resumes by itself after the line blips.
+      j['policy'] = {
+        'levels': {
+          '0': {'handshake': 4, 'connIdle': 60, 'uplinkOnly': 1, 'downlinkOnly': 1}
+        }
+      };
+      final outs = j['outbounds'];
+      if (outs is List && outs.isNotEmpty && outs.first is Map) {
+        final o = outs.first as Map;
+        final ss = (o['streamSettings'] as Map?) ?? {};
+        final so = (ss['sockopt'] as Map?) ?? {};
+        so['tcpKeepAliveIdle'] = 30;
+        so['tcpKeepAliveInterval'] = 15;
+        ss['sockopt'] = so;
+        o['streamSettings'] = ss;
+      }
       return jsonEncode(j);
     } catch (_) {
       return config;
