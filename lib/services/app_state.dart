@@ -60,6 +60,9 @@ class AppState extends ChangeNotifier {
   List<VpnServer> custom = [];
   final Map<String, int> pings = {}; // -1 = timeout
   final Set<String> pinging = {};
+  /// Ping values used for the list order. Updated only when a ping run
+  /// ends, so rows do not jump up and down while results arrive.
+  Map<String, int> sortPings = {};
   bool loadingServers = false;
   String? serversError;
   String? _selectedId;
@@ -263,8 +266,9 @@ class AppState extends ChangeNotifier {
       concurrency: 16,
     );
     // 2) Real test through the server for the reachable ones; replaces the
-    //    number (red if no traffic passes).
-    await PingService.runPool(
+    //    number (red if no traffic passes). The whole pass is capped at 25 s
+    //    so spinners never turn forever; late results still update numbers.
+    final real = PingService.runPool(
       alive
           .map((s) => () async {
                 var ms = await _realDelay(s);
@@ -280,6 +284,15 @@ class AppState extends ChangeNotifier {
           .toList(),
       concurrency: 3,
     );
+    await Future.any<void>([
+      real.then((_) {}),
+      Future<void>.delayed(const Duration(seconds: 25)),
+    ]);
+    for (final s in targets) {
+      pinging.remove(s.id);
+    }
+    sortPings = Map.of(pings);
+    notifyListeners();
   }
 
   Future<int> _realDelay(VpnServer s) async {
@@ -288,7 +301,7 @@ class AppState extends ChangeNotifier {
         final config = _fixTransport(V2ray.parseFromURL(s.link).getFullConfiguration(), s.link);
         final d = await _v2ray
             .getServerDelay(config: config, url: AppConfig.delayTestUrl)
-            .timeout(const Duration(seconds: 8), onTimeout: () => -1);
+            .timeout(const Duration(seconds: 6), onTimeout: () => -1);
         return d > 0 ? d : -1;
       } catch (_) {
         // fall through to TCP ping
@@ -421,7 +434,7 @@ class AppState extends ChangeNotifier {
       try {
         d = await _v2ray
             .getConnectedServerDelay()
-            .timeout(const Duration(seconds: 8), onTimeout: () => -1);
+            .timeout(const Duration(seconds: 6), onTimeout: () => -1);
       } catch (_) {
         d = -1;
       }

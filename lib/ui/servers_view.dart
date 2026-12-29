@@ -103,8 +103,10 @@ class _ServersViewState extends State<ServersView> with SingleTickerProviderStat
     // Free tab: hide servers whose ping test failed (dead), fastest first.
     // Free tab: never hide servers (a weak phone signal made them all
     // vanish). Fastest first, Weak next, Timeout last.
+    // Order uses the last finished ping run, so rows stay still while
+    // a new run is in progress.
     int rank(s) {
-      final p = app.pings[s.id];
+      final p = app.sortPings[s.id];
       if (p == null) return 1 << 28;
       if (p == -2) return 1 << 29;
       if (p < 0) return 1 << 30;

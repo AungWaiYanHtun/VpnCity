@@ -35,7 +35,8 @@ class PingLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (busy) {
+    // Show the number as soon as one is known; spin only while empty.
+    if (busy && (ms == null || ms! < 0)) {
       return const SizedBox(
           width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2));
     }
