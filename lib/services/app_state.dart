@@ -218,8 +218,31 @@ class AppState extends ChangeNotifier {
       pinging.add(s.id);
     }
     notifyListeners();
+    // 1) Fast TCP check for all at once, so numbers appear in ~2 seconds.
+    final alive = <VpnServer>[];
     await PingService.runPool(
       targets
+          .map((s) => () async {
+                final ms = (s.host == null || s.port == null)
+                    ? 1
+                    : await PingService.tcpPing(s.host!, s.port!,
+                        timeout: const Duration(seconds: 2));
+                if (ms < 0) {
+                  pings[s.id] = -1;
+                  pinging.remove(s.id);
+                } else {
+                  if (s.host != null) pings[s.id] = ms;
+                  alive.add(s);
+                }
+                notifyListeners();
+              })
+          .toList(),
+      concurrency: 16,
+    );
+    // 2) Real test through the server for the reachable ones; replaces the
+    //    number (red if no traffic passes).
+    await PingService.runPool(
+      alive
           .map((s) => () async {
                 final ms = await _realDelay(s);
                 pings[s.id] = ms;
@@ -227,7 +250,7 @@ class AppState extends ChangeNotifier {
                 notifyListeners();
               })
           .toList(),
-      concurrency: 3,
+      concurrency: 6,
     );
   }
 
@@ -237,7 +260,7 @@ class AppState extends ChangeNotifier {
         final config = V2ray.parseFromURL(s.link).getFullConfiguration();
         final d = await _v2ray
             .getServerDelay(config: config, url: AppConfig.delayTestUrl)
-            .timeout(const Duration(seconds: 10), onTimeout: () => -1);
+            .timeout(const Duration(seconds: 6), onTimeout: () => -1);
         return d > 0 ? d : -1;
       } catch (_) {
         // fall through to TCP ping
