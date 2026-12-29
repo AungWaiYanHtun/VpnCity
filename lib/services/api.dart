@@ -34,17 +34,50 @@ class Api {
   static String? updateUrl;
   static String? updateMessage;
 
-  /// Downloads the public servers.json. Accepts either
-  /// `{"servers":[...]}` or a bare `[...]`.
-  static Future<List<VpnServer>> fetchPublicServers() async {
-    final uri = Uri.parse(AppConfig.serversJsonUrl).replace(queryParameters: {
-      't': DateTime.now().millisecondsSinceEpoch.toString(), // bust caches
-    });
-    final res = await http.get(uri).timeout(_timeout);
-    if (res.statusCode != 200) {
-      throw Exception('HTTP ${res.statusCode}');
+  /// Free list: from the VIP Worker (registered device only) first, through
+  /// the tunnel if the direct request is blocked, then the old public file.
+  static Future<List<VpnServer>> fetchPublicServers(String deviceId,
+      {bool connected = false}) async {
+    Future<List<VpnServer>> fromWorker(bool viaProxy) async {
+      final client = viaProxy
+          ? IOClient(HttpClient()
+            ..findProxy = (_) => 'PROXY 127.0.0.1:$localHttpProxyPort'
+            ..connectionTimeout = const Duration(seconds: 10))
+          : http.Client();
+      try {
+        final res = await client
+            .post(Uri.parse('${AppConfig.vipApiUrl}/servers'),
+                headers: {'content-type': 'application/json'},
+                body: jsonEncode({'device': deviceId}))
+            .timeout(_timeout);
+        if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+        final list = parseServerList(utf8.decode(res.bodyBytes));
+        if (list.isEmpty) throw Exception('empty');
+        return list;
+      } finally {
+        client.close();
+      }
     }
-    return parseServerList(utf8.decode(res.bodyBytes));
+
+    try {
+      return await fromWorker(false);
+    } catch (_) {}
+    if (connected) {
+      try {
+        return await fromWorker(true);
+      } catch (_) {}
+    }
+    if (AppConfig.serversJsonUrl.isNotEmpty) {
+      final uri = Uri.parse(AppConfig.serversJsonUrl).replace(queryParameters: {
+        't': DateTime.now().millisecondsSinceEpoch.toString(),
+      });
+      final res = await http.get(uri).timeout(_timeout);
+      if (res.statusCode == 200) {
+        final list = parseServerList(utf8.decode(res.bodyBytes));
+        if (list.isNotEmpty) return list;
+      }
+    }
+    throw Exception('No server list');
   }
 
   static List<VpnServer> parseServerList(String body, {ServerTier? forceTier}) {

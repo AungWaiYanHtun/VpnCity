@@ -6,6 +6,7 @@ import 'package:flutter_v2ray_client/flutter_v2ray.dart';
 
 import '../config.dart';
 import '../models/server.dart';
+import '../data_bundled.dart';
 import 'api.dart';
 import 'ping_service.dart';
 import 'storage.dart';
@@ -188,11 +189,19 @@ class AppState extends ChangeNotifier {
     serversError = null;
     notifyListeners();
     try {
-      final list = await Api.fetchPublicServers();
+      final list = await Api.fetchPublicServers(storage.deviceId,
+          connected: isConnected);
       _public = list.where((s) => s.tier != ServerTier.custom).toList();
       await storage.savePublic(_public);
     } catch (e) {
-      serversError = 'Could not load server list';
+      if (_public.isEmpty && bundledServersJson.isNotEmpty) {
+        try {
+          _public = Api.parseServerList(bundledServersJson)
+              .where((s) => s.tier != ServerTier.custom)
+              .toList();
+        } catch (_) {}
+      }
+      if (_public.isEmpty) serversError = 'Could not load server list';
     }
     await _recheckVip(force: true);
     loadingServers = false;
@@ -394,6 +403,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       // VIP check may be blocked without the tunnel; retry now that it's up.
       if (!isVip) unawaited(_recheckVip(force: true));
+      unawaited(refreshServers());
     } else if (status.download > 2048) {
       // The ping test failed (slow or blocked test URL) but real data is
       // coming back through the tunnel, so the connection works. Keep it.

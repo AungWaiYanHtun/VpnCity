@@ -11,8 +11,7 @@ class AppConfig {
   /// Public server list (free servers + VIP placeholders without links).
   /// Host `hosting/servers.json` on GitHub (raw link), Gist (raw link)
   /// or Cloudflare Pages and paste the URL here.
-  static const String serversJsonUrl =
-      'https://raw.githubusercontent.com/AungWaiYanHtun/VpnCity/main/hosting/servers_v2.json';
+  static const String serversJsonUrl = ''; // lists now live in the private Worker repo
 
   /// This app's build number. Keep it equal to the number after '+' in
   /// pubspec.yaml `version:` (1.0.1+2 -> 2). If servers_v2.json says
