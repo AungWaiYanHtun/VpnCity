@@ -1,0 +1,7 @@
+name = "vpncity"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "VIP_KV"
+id = "7dbe0513ae854f6ea9b731ca526fc986"
