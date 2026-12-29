@@ -27,7 +27,7 @@ class VipResult {
 }
 
 class Api {
-  static const _timeout = Duration(seconds: 12);
+  static const _timeout = Duration(seconds: 8);
 
   /// Filled from servers_v2.json on every refresh.
   static int minBuild = 0;
@@ -59,14 +59,14 @@ class Api {
       }
     }
 
-    try {
-      return await fromWorker(false);
-    } catch (_) {}
     if (connected) {
       try {
         return await fromWorker(true);
       } catch (_) {}
     }
+    try {
+      return await fromWorker(false);
+    } catch (_) {}
     if (AppConfig.serversJsonUrl.isNotEmpty) {
       final uri = Uri.parse(AppConfig.serversJsonUrl).replace(queryParameters: {
         't': DateTime.now().millisecondsSinceEpoch.toString(),
