@@ -308,7 +308,7 @@ class AppState extends ChangeNotifier {
     _session++;
     try {
       final parser = V2ray.parseFromURL(s.link);
-      final config = parser.getFullConfiguration();
+      final config = _withHttpInbound(parser.getFullConfiguration());
       if (!await _v2ray.requestPermission()) {
         return ConnectResult.permissionDenied;
       }
@@ -392,6 +392,8 @@ class AppState extends ChangeNotifier {
       connectedDelay = d;
       _verifying = false;
       notifyListeners();
+      // VIP check may be blocked without the tunnel; retry now that it's up.
+      if (!isVip) unawaited(_recheckVip(force: true));
     } else if (status.download > 2048) {
       // The ping test failed (slow or blocked test URL) but real data is
       // coming back through the tunnel, so the connection works. Keep it.
@@ -406,9 +408,40 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------- VIP
+  /// Direct first; if the network blocks it and the VPN is on, ask again
+  /// through the tunnel's local HTTP proxy.
+  Future<VipResult> _checkVip() async {
+    var r = await Api.checkVip('', storage.deviceId);
+    if (!r.ok && !r.invalid && isConnected) {
+      final p = await Api.checkVip('', storage.deviceId, viaProxy: true);
+      if (p.ok || p.invalid) r = p;
+    }
+    return r;
+  }
+
+  /// Adds a local HTTP proxy inbound (127.0.0.1:10808) so the app itself
+  /// can reach the VIP Worker through the tunnel.
+  String _withHttpInbound(String config) {
+    try {
+      final j = jsonDecode(config) as Map<String, dynamic>;
+      final inbounds = (j['inbounds'] as List?) ?? [];
+      inbounds.add({
+        'tag': 'app-http',
+        'port': Api.localHttpProxyPort,
+        'listen': '127.0.0.1',
+        'protocol': 'http',
+        'settings': {'allowTransparent': false},
+      });
+      j['inbounds'] = inbounds;
+      return jsonEncode(j);
+    } catch (_) {
+      return config;
+    }
+  }
+
   /// Asks the Worker whether the owner turned VIP on for this device ID.
   Future<VipResult> activateVip() async {
-    final r = await Api.checkVip('', storage.deviceId);
+    final r = await _checkVip();
     if (r.ok) {
       vipKey = storage.deviceId;
       vipExpires = r.expires;
@@ -428,7 +461,7 @@ class AppState extends ChangeNotifier {
         DateTime.now().difference(last) < AppConfig.vipRecheck) {
       return;
     }
-    final r = await Api.checkVip('', storage.deviceId);
+    final r = await _checkVip();
     if (r.ok) {
       final first = vipKey == null;
       vipKey = storage.deviceId;

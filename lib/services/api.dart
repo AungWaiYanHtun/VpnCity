@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../config.dart';
 import '../models/server.dart';
@@ -25,7 +27,7 @@ class VipResult {
 }
 
 class Api {
-  static const _timeout = Duration(seconds: 15);
+  static const _timeout = Duration(seconds: 12);
 
   /// Filled from servers_v2.json on every refresh.
   static int minBuild = 0;
@@ -72,9 +74,19 @@ class Api {
 
   /// Asks the Worker whether [key] is valid. On success returns the expiry
   /// and the VIP server links.
-  static Future<VipResult> checkVip(String key, String deviceId) async {
+  /// Local HTTP proxy the VPN engine opens while connected (see
+  /// AppState._withHttpInbound). Used when the direct request is blocked.
+  static const int localHttpProxyPort = 10808;
+
+  static Future<VipResult> checkVip(String key, String deviceId,
+      {bool viaProxy = false}) async {
+    final client = viaProxy
+        ? IOClient(HttpClient()
+          ..findProxy = (_) => 'PROXY 127.0.0.1:$localHttpProxyPort'
+          ..connectionTimeout = const Duration(seconds: 10))
+        : http.Client();
     try {
-      final res = await http
+      final res = await client
           .post(
             Uri.parse('${AppConfig.vipApiUrl}/vip'),
             headers: {'content-type': 'application/json'},
@@ -104,6 +116,8 @@ class Api {
       var msg = e.toString();
       if (msg.length > 160) msg = msg.substring(0, 160);
       return VipResult.fail('Network error: $msg');
+    } finally {
+      client.close();
     }
   }
 }
