@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config.dart';
+import 'festive.dart';
 
 class AppColors {
   static const gold = Color(0xFFF5B301);
@@ -16,31 +17,32 @@ class AppColors {
 
 ThemeData buildTheme(Brightness b) {
   final dark = b == Brightness.dark;
+  final fest = dark && festiveOn; // navy Christmas colours in dark mode
   final scheme = ColorScheme.fromSeed(
     seedColor: AppColors.gold,
     brightness: b,
     primary: AppColors.gold,
     onPrimary: Colors.black,
-    surface: dark ? AppColors.darkCard : Colors.white,
+    surface: fest ? FestiveColors.card : (dark ? AppColors.darkCard : Colors.white),
   );
   return ThemeData(
     useMaterial3: true,
     brightness: b,
     colorScheme: scheme,
-    scaffoldBackgroundColor: dark ? AppColors.darkBg : AppColors.lightBg,
+    scaffoldBackgroundColor: fest ? FestiveColors.bottom : (dark ? AppColors.darkBg : AppColors.lightBg),
     appBarTheme: AppBarTheme(
-      backgroundColor: dark ? AppColors.darkBg : AppColors.lightBg,
+      backgroundColor: fest ? Colors.transparent : (dark ? AppColors.darkBg : AppColors.lightBg),
       elevation: 0,
       centerTitle: true,
       scrolledUnderElevation: 0,
     ),
     cardTheme: CardThemeData(
-      color: dark ? AppColors.darkCard : Colors.white,
+      color: fest ? FestiveColors.card : (dark ? AppColors.darkCard : Colors.white),
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: dark ? AppColors.darkCard : Colors.white,
+      backgroundColor: fest ? FestiveColors.card : (dark ? AppColors.darkCard : Colors.white),
       indicatorColor: AppColors.gold.withValues(alpha: 0.22),
       labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
             fontSize: 12,
@@ -53,7 +55,7 @@ ThemeData buildTheme(Brightness b) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: dark ? AppColors.darkCard2 : const Color(0xFFEDEAE2),
+      fillColor: fest ? FestiveColors.card2 : (dark ? AppColors.darkCard2 : const Color(0xFFEDEAE2)),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide.none,

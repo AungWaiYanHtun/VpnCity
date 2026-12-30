@@ -4,6 +4,7 @@ import '../services/app_state.dart';
 import '../utils/format.dart';
 import 'app_scope.dart';
 import 'servers_view.dart';
+import 'festive.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -85,7 +86,11 @@ class HomePage extends StatelessWidget {
               downTotal: app.status.download,
             ),
             const SizedBox(height: 18),
-            Card(
+            GlowBorder(
+              colors: const [Color(0xFF3CDC8C), AppColors.gold],
+              child: Card(
+              margin: festiveOn ? EdgeInsets.zero : null,
+              color: festiveOn ? Colors.transparent : null,
               child: InkWell(
                 borderRadius: BorderRadius.circular(16),
                 onTap: () => showServersSheet(context),
@@ -117,6 +122,8 @@ class HomePage extends StatelessWidget {
                 ),
               ),
             ),
+            ),
+            if (festiveOn) ...[const SizedBox(height: 16), const NewYearBanner()],
           ]),
         ),
       );
@@ -129,8 +136,16 @@ class _SpeedRow extends StatelessWidget {
   final int up, down, upTotal, downTotal;
 
   Widget _cell(BuildContext context, IconData icon, String label, int speed, int total) {
+    final pal = label == 'Download'
+        ? const [Color(0xFF50AAFF), Color(0xFF785AFF)]
+        : const [Color(0xFFFF5A96), Color(0xFFFFAA3C)];
     return Expanded(
-      child: Card(
+      child: GlowBorder(
+        margin: festiveOn ? const EdgeInsets.symmetric(horizontal: 4) : EdgeInsets.zero,
+        colors: pal,
+        child: Card(
+        margin: festiveOn ? EdgeInsets.zero : null,
+        color: festiveOn ? Colors.transparent : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
           child: Row(children: [
@@ -154,6 +169,7 @@ class _SpeedRow extends StatelessWidget {
             ),
           ]),
         ),
+      ),
       ),
     );
   }
@@ -221,6 +237,7 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
           width: 230,
           height: 230,
           child: Stack(alignment: Alignment.center, children: [
+            if (festiveOn) const FestiveRing(size: 230),
             if (widget.connecting)
               Container(
                 width: 190 + 40 * t,
@@ -244,7 +261,7 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
                           end: Alignment.bottomRight,
                           colors: [AppColors.gold, AppColors.goldDeep])
                       : null,
-                  color: on ? null : (dark ? AppColors.darkCard : Colors.white),
+                  color: on ? null : (dark ? (festiveOn ? FestiveColors.card : AppColors.darkCard) : Colors.white),
                   border: Border.all(color: ringColor, width: 4),
                   boxShadow: [
                     BoxShadow(

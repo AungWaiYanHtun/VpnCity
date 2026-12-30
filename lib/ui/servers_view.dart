@@ -8,6 +8,7 @@ import '../config.dart';
 import '../models/server.dart';
 import 'add_custom_sheet.dart';
 import 'app_scope.dart';
+import 'festive.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -43,6 +44,9 @@ class ServersView extends StatefulWidget {
 class _ServersViewState extends State<ServersView> with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 3, vsync: this);
   String _query = '';
+  // Countries the user opened, per tab (e.g. 0:HK).
+  final Set<String> _open = {};
+  bool _openedSelected = false;
 
   @override
   void initState() {
@@ -101,6 +105,69 @@ class _ServersViewState extends State<ServersView> with SingleTickerProviderStat
     if (yes == true) await app.removeCustom(s);
   }
 
+  Widget _tile(VpnServer s, String? selectedId, {bool inGroup = false}) {
+    final app = AppScope.of(context);
+    return Padding(
+      padding: EdgeInsets.only(left: inGroup ? 22 : 0),
+      child: ServerTile(
+        server: s,
+        ping: app.pings[s.id],
+        pinging: app.pinging.contains(s.id),
+        selected: s.id == selectedId,
+        locked: s.isVip && !app.isVip,
+        onTap: () => _onTap(s),
+        onLongPress: s.tier == ServerTier.custom ? () => _confirmDelete(s) : null,
+      ),
+    );
+  }
+
+  /// One row per country; tap a country to show its servers.
+  /// Countries keep the list's order, so on Free the fastest country is first.
+  Widget _grouped(List<VpnServer> list, String? selectedId) {
+    final app = AppScope.of(context);
+    final groups = <String, List<VpnServer>>{};
+    for (final s in list) {
+      final cc = s.countryCode.trim().isEmpty ? '??' : s.countryCode.trim().toUpperCase();
+      groups.putIfAbsent(cc, () => []).add(s);
+    }
+    final tab = _tabs.index;
+    // Open the country of the server in use the first time the list shows.
+    if (!_openedSelected && selectedId != null) {
+      for (final e in groups.entries) {
+        if (e.value.any((s) => s.id == selectedId)) _open.add('$tab:${e.key}');
+      }
+      _openedSelected = true;
+    }
+    final rows = <Widget>[];
+    for (final e in groups.entries) {
+      final key = '$tab:${e.key}';
+      final isOpen = _open.contains(key);
+      final hasSelected = e.value.any((s) => s.id == selectedId);
+      int? best;
+      for (final s in e.value) {
+        final p = app.pings[s.id];
+        if (p != null && p > 0 && (best == null || p < best)) best = p;
+      }
+      rows.add(_CountryTile(
+        index: groups.keys.toList().indexOf(e.key),
+        countryCode: e.key,
+        name: countryLabel(e.key, e.value.first.name),
+        count: e.value.length,
+        best: best,
+        open: isOpen,
+        highlight: isOpen || hasSelected,
+        onTap: () => setState(() => isOpen ? _open.remove(key) : _open.add(key)),
+      ));
+      if (isOpen) {
+        for (final s in e.value) {
+          rows.add(_tile(s, selectedId, inGroup: true));
+        }
+        rows.add(const SizedBox(height: 6));
+      }
+    }
+    return ListView(padding: const EdgeInsets.only(bottom: 20), children: rows);
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -145,12 +212,17 @@ class _ServersViewState extends State<ServersView> with SingleTickerProviderStat
             ),
           ),
           const SizedBox(width: 8),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12)),
-            onPressed: () => app.pingList(lists[_tabs.index]),
-            icon: const Icon(Icons.speed_rounded, size: 18),
-            label: const Text('Ping All'),
+          GlowBorder(
+            radius: 22,
+            colors: const [Color(0xFFFFD23C), Color(0xFFFF7A3C)],
+            fill: AppColors.gold,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12)),
+              onPressed: () => app.pingList(lists[_tabs.index]),
+              icon: const Icon(Icons.speed_rounded, size: 18),
+              label: const Text('Ping All'),
+            ),
           ),
           IconButton(
             tooltip: 'Refresh list',
@@ -188,26 +260,101 @@ class _ServersViewState extends State<ServersView> with SingleTickerProviderStat
             : RefreshIndicator(
                 color: AppColors.gold,
                 onRefresh: app.refreshServers,
-                child: ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 20),
-                  itemCount: current.length,
-                  itemBuilder: (_, i) {
-                    final s = current[i];
-                    return ServerTile(
-                      server: s,
-                      ping: app.pings[s.id],
-                      pinging: app.pinging.contains(s.id),
-                      selected: s.id == selectedId,
-                      locked: s.isVip && !app.isVip,
-                      onTap: () => _onTap(s),
-                      onLongPress:
-                          s.tier == ServerTier.custom ? () => _confirmDelete(s) : null,
-                    );
-                  },
-                ),
+                child: _query.trim().isNotEmpty
+                    // Searching: plain list so every match shows at once.
+                    ? ListView.builder(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        itemCount: current.length,
+                        itemBuilder: (_, i) => _tile(current[i], selectedId),
+                      )
+                    : _grouped(current, selectedId),
               ),
       ),
     ]);
+  }
+}
+
+const _countryNames = {
+  'SG': 'Singapore', 'US': 'USA', 'GB': 'UK', 'UK': 'UK', 'NL': 'Netherlands', 'CA': 'Canada',
+  'JP': 'Japan', 'KR': 'Korea', 'TH': 'Thailand', 'HK': 'Hong Kong', 'TW': 'Taiwan',
+  'MY': 'Malaysia', 'VN': 'Vietnam', 'IN': 'India', 'AU': 'Australia', 'DE': 'Germany',
+  'FR': 'France', 'AE': 'UAE', 'IT': 'Italy', 'CH': 'Switzerland', 'SE': 'Sweden',
+  'ID': 'Indonesia', 'PH': 'Philippines', 'TR': 'Turkey', 'RU': 'Russia', 'FI': 'Finland',
+  'PL': 'Poland', 'ES': 'Spain', 'BR': 'Brazil', 'MM': 'Myanmar', 'CN': 'China',
+};
+
+/// Country name for a group: known code, else the first server's name
+/// without its number ("Hong Kong Auto 2" -> "Hong Kong").
+String countryLabel(String cc, String firstName) {
+  final known = _countryNames[cc];
+  if (known != null) return known;
+  final n = firstName.replaceAll(RegExp(r'(\s+auto)?\s*\d+$', caseSensitive: false), '').trim();
+  return n.isEmpty ? cc : n;
+}
+
+class _CountryTile extends StatelessWidget {
+  const _CountryTile({
+    required this.index,
+    required this.countryCode,
+    required this.name,
+    required this.count,
+    required this.best,
+    required this.open,
+    required this.highlight,
+    required this.onTap,
+  });
+  final int index;
+  final String countryCode, name;
+  final int count;
+  final int? best;
+  final bool open, highlight;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final sub = '$count server${count == 1 ? '' : 's'}' + (best != null ? '  ·  best $best ms' : '');
+    final card = Card(
+      margin: festiveOn ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      color: festiveOn ? Colors.transparent : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+            color: highlight && !festiveOn ? AppColors.gold : Colors.transparent, width: 1.4),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            FlagText(countryCode, size: 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                const SizedBox(height: 2),
+                Text(sub, style: const TextStyle(color: Colors.grey, fontSize: 12.5)),
+              ]),
+            ),
+            AnimatedRotation(
+              turns: open ? 0.25 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: const Icon(Icons.chevron_right_rounded, size: 28),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (!festiveOn) return card;
+    return GlowBorder(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      colors: highlight ? const [AppColors.gold, Color(0xFFFFE696)] : FestiveColors.palette(index),
+      width: highlight ? 2.6 : 2,
+      child: card,
+    );
   }
 }
 
