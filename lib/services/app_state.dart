@@ -46,6 +46,7 @@ class AppState extends ChangeNotifier {
   DateTime _lastStatusAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _watchdog;
   Timer? _health;
+  Timer? _waitList;
   int _healthFails = 0;
   bool _reconnecting = false;
   String? _lastConfig;
@@ -130,7 +131,19 @@ class AppState extends ChangeNotifier {
     _watchdog = Timer.periodic(const Duration(seconds: 3), (_) => checkStale());
     // Status updates can pause while the app is in the background; don't
     // count that pause as a dead tunnel when the user comes back.
-    _lifecycle = AppLifecycleListener(onResume: () => _lastStatusAt = DateTime.now());
+    _lifecycle = AppLifecycleListener(onResume: () {
+      _lastStatusAt = DateTime.now();
+      if (_public.isEmpty) unawaited(refreshServers());
+    });
+    // While this phone has no free list (not activated yet, or the list could
+    // not load), ask again every 15 s so servers appear by themselves once
+    // the owner activates the Device ID.
+    _waitList = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_public.isEmpty && !loadingServers &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(refreshServers());
+      }
+    });
   }
 
   /// The engine sends a status update every second while the tunnel runs.
@@ -153,6 +166,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _watchdog?.cancel();
+    _waitList?.cancel();
     _lifecycle?.dispose();
     super.dispose();
   }

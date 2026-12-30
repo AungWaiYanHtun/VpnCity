@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import '../api_mirror.dart';
 import '../config.dart';
 import '../models/server.dart';
 
@@ -37,6 +39,36 @@ class Api {
   static String? updateUrl;
   static String? updateMessage;
 
+  /// Sends the same POST to the Vercel mirror and the Worker at once and
+  /// uses whichever answers first (any HTTP status counts as an answer).
+  static Future<http.Response> _postAny(
+      http.Client client, String path, Map<String, dynamic> body) {
+    final bases = <String>{
+      if (apiMirrorUrl.isNotEmpty) apiMirrorUrl,
+      AppConfig.vipApiUrl,
+    }.toList();
+    final done = Completer<http.Response>();
+    var failed = 0;
+    Object? lastError;
+    for (final b in bases) {
+      client
+          .post(Uri.parse('$b$path'),
+              headers: {'content-type': 'application/json'},
+              body: jsonEncode(body))
+          .timeout(_timeout)
+          .then((r) {
+        if (!done.isCompleted) done.complete(r);
+      }).catchError((e) {
+        lastError = e;
+        failed++;
+        if (failed == bases.length && !done.isCompleted) {
+          done.completeError(lastError ?? Exception('No answer'));
+        }
+      });
+    }
+    return done.future;
+  }
+
   /// Free list: from the VIP Worker (registered device only) first, through
   /// the tunnel if the direct request is blocked, then the old public file.
   static Future<List<VpnServer>> fetchPublicServers(String deviceId,
@@ -48,11 +80,7 @@ class Api {
             ..connectionTimeout = const Duration(seconds: 10))
           : http.Client();
       try {
-        final res = await client
-            .post(Uri.parse('${AppConfig.vipApiUrl}/servers'),
-                headers: {'content-type': 'application/json'},
-                body: jsonEncode({'device': deviceId}))
-            .timeout(_timeout);
+        final res = await _postAny(client, '/servers', {'device': deviceId});
         if (res.statusCode == 403) throw NotRegisteredException();
         if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
         final list = parseServerList(utf8.decode(res.bodyBytes));
@@ -127,13 +155,8 @@ class Api {
           ..connectionTimeout = const Duration(seconds: 10))
         : http.Client();
     try {
-      final res = await client
-          .post(
-            Uri.parse('${AppConfig.vipApiUrl}/vip'),
-            headers: {'content-type': 'application/json'},
-            body: jsonEncode({'key': key.trim(), 'device': deviceId}),
-          )
-          .timeout(_timeout);
+      final res = await _postAny(
+          client, '/vip', {'key': key.trim(), 'device': deviceId});
       Map<String, dynamic> body = {};
       try {
         body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
