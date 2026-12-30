@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../api_mirror.dart';
 import '../config.dart';
 
 import '../models/server.dart';
@@ -279,7 +280,7 @@ class _NotRegistered extends StatelessWidget {
                   backgroundColor: AppColors.gold, foregroundColor: Colors.black),
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: deviceId));
-                await launchUrl(Uri.parse(AppConfig.telegramUrl),
+                await launchUrl(Uri.parse('$telegramBotUrl?start=$deviceId'),
                     mode: LaunchMode.externalApplication);
               },
               icon: const Icon(Icons.send_rounded),
