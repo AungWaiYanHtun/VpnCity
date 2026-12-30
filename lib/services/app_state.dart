@@ -65,6 +65,8 @@ class AppState extends ChangeNotifier {
   Map<String, int> sortPings = {};
   bool loadingServers = false;
   String? serversError;
+  /// true when the Worker says this Device ID is not added yet.
+  bool notRegistered = false;
   String? _selectedId;
 
   /// true when the server list says this build is too old.
@@ -217,7 +219,13 @@ class AppState extends ChangeNotifier {
     try {
       final list = await Api.fetchPublicServers(storage.deviceId,
           connected: isConnected);
+      notRegistered = false;
       _public = list.where((s) => s.tier != ServerTier.custom).toList();
+      await storage.savePublic(_public);
+    } on NotRegisteredException {
+      // Not added yet: show the "contact us" card, no servers.
+      notRegistered = true;
+      _public = [];
       await storage.savePublic(_public);
     } catch (e) {
       if (_public.isEmpty && bundledServersJson.isNotEmpty) {

@@ -7,6 +7,9 @@ import 'package:http/io_client.dart';
 import '../config.dart';
 import '../models/server.dart';
 
+/// The Worker answered 403: this phone's Device ID is not added yet.
+class NotRegisteredException implements Exception {}
+
 class VipResult {
   VipResult.ok(this.expires, this.servers)
       : ok = true,
@@ -50,6 +53,7 @@ class Api {
                 headers: {'content-type': 'application/json'},
                 body: jsonEncode({'device': deviceId}))
             .timeout(_timeout);
+        if (res.statusCode == 403) throw NotRegisteredException();
         if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
         final list = parseServerList(utf8.decode(res.bodyBytes));
         if (list.isEmpty) throw Exception('empty');
@@ -62,10 +66,14 @@ class Api {
     if (connected) {
       try {
         return await fromWorker(true);
+      } on NotRegisteredException {
+        rethrow;
       } catch (_) {}
     }
     try {
       return await fromWorker(false);
+    } on NotRegisteredException {
+      rethrow;
     } catch (_) {}
     if (AppConfig.serversJsonUrl.isNotEmpty) {
       final uri = Uri.parse(AppConfig.serversJsonUrl).replace(queryParameters: {

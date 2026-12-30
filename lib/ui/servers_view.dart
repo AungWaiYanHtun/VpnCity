@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../config.dart';
 
 import '../models/server.dart';
 import 'add_custom_sheet.dart';
@@ -169,14 +173,16 @@ class _ServersViewState extends State<ServersView> with SingleTickerProviderStat
             ),
           ),
         ),
-      if (app.serversError != null && _tabs.index != 2)
+      if (app.serversError != null && !app.notRegistered && _tabs.index != 2)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Text('${app.serversError}. Showing saved list.',
               style: const TextStyle(color: AppColors.bad, fontSize: 12)),
         ),
       Expanded(
-        child: current.isEmpty
+        child: app.notRegistered && _tabs.index == 0
+            ? _NotRegistered(deviceId: app.storage.deviceId)
+            : current.isEmpty
             ? _Empty(tab: _tabs.index, loading: app.loadingServers)
             : RefreshIndicator(
                 color: AppColors.gold,
@@ -222,6 +228,65 @@ class _Empty extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Colors.grey)),
+      ),
+    );
+  }
+}
+
+/// Shown on the Free tab when this phone's Device ID is not added yet.
+class _NotRegistered extends StatelessWidget {
+  const _NotRegistered({required this.deviceId});
+  final String deviceId;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.lock_person_rounded, color: AppColors.gold, size: 56),
+          const SizedBox(height: 14),
+          const Text('Your device is not activated yet',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          const Text(
+            'Free servers: only \$1 for 3 months. To get access, please '
+            'contact us on Telegram and send your Device ID below. We will '
+            'activate your device, then tap Refresh.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.grey, height: 1.4),
+          ),
+          const SizedBox(height: 18),
+          SelectableText(deviceId,
+              style: const TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 2,
+                  color: AppColors.gold)),
+          const SizedBox(height: 14),
+          Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
+            OutlinedButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: deviceId));
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Device ID copied')));
+              },
+              icon: const Icon(Icons.copy_rounded, color: AppColors.gold),
+              label: const Text('Copy ID'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.gold, foregroundColor: Colors.black),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: deviceId));
+                await launchUrl(Uri.parse(AppConfig.telegramUrl),
+                    mode: LaunchMode.externalApplication);
+              },
+              icon: const Icon(Icons.send_rounded),
+              label: const Text('Contact on Telegram'),
+            ),
+          ]),
+        ]),
       ),
     );
   }
