@@ -64,6 +64,8 @@ class RootShell extends StatelessWidget {
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 0.5),
         );
     final nav = NavigationBar(
+      height: festiveOn ? 62 : 66,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       selectedIndex: app.navIndex,
       onDestinationSelected: app.setNav,
       backgroundColor: festiveOn ? Colors.transparent : null,
@@ -106,10 +108,18 @@ class RootShell extends StatelessWidget {
           ? SafeArea(
               top: false,
               child: GlowBorder(
-                margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
                 radius: 28,
                 colors: const [Color(0xFF5A78FF), Color(0xFFAA5AFF), Color(0xFFFF5AA0)],
-                child: MediaQuery.removePadding(context: context, removeBottom: true, child: nav),
+                // NavigationBar has its own SafeArea; without this it adds the status
+                // bar height on top and the bar looks twice as tall.
+                child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    removeBottom: true,
+                    removeLeft: true,
+                    removeRight: true,
+                    child: nav),
               ),
             )
           : nav,
