@@ -407,11 +407,7 @@ class NewYearBanner extends StatelessWidget {
   }
 }
 
-const String newYearMessage = '🎊 Happy New Year 2027 🎊\n\n'
-    '❄️ May 2027 bring you happiness, good health, endless love, success, and beautiful memories. ❄️\n\n'
-    '👍 Wishing you a wonderful year filled with joy and dreams come true! 🎆🥂';
-
-/// Opens the New Year picture and greeting when the banner is tapped.
+/// Opens the New Year picture when the banner is tapped.
 void showNewYearCard(BuildContext context) {
   final dark = Theme.of(context).brightness == Brightness.dark;
   showDialog<void>(
@@ -439,11 +435,6 @@ void showNewYearCard(BuildContext context) {
               ),
             ),
           ]),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
-            child: Text(newYearMessage,
-                style: TextStyle(fontSize: 15.5, height: 1.4, color: dark ? Colors.white : Colors.black87)),
-          ),
         ]),
       ),
     ),
