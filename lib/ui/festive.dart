@@ -424,7 +424,8 @@ void showNewYearCard(BuildContext context) {
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Stack(children: [
-            Image.asset('assets/images/newyear_2027.jpg', fit: BoxFit.cover, width: double.infinity),
+            Image.asset('assets/icon/newyear_2027.jpg', fit: BoxFit.cover, width: double.infinity,
+                errorBuilder: (c, e, s) => const SizedBox(height: 8)),
             Positioned(
               top: 8,
               right: 8,
