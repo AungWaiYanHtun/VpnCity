@@ -24,4 +24,4 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/images/newyear_2027.jpg
+    - assets/icon/newyear_2027.jpg
