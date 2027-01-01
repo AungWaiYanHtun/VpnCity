@@ -378,7 +378,9 @@ class NewYearBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     const title = 'Happy New Year 2027 🎉';
-    return GlowBorder(
+    return GestureDetector(
+      onTap: () => showNewYearCard(context),
+      child: GlowBorder(
       radius: 20,
       colors: const [Color(0xFFFF5050), Color(0xFFFFD23C), Color(0xFF50DC78)],
       fill: dark ? const Color(0xFF2A1A34) : const Color(0xFFFFF6E6),
@@ -400,6 +402,49 @@ class NewYearBanner extends StatelessWidget {
           const Text('❄️', style: TextStyle(fontSize: 26)),
         ]),
       ),
+    ),
     );
   }
+}
+
+const String newYearMessage = '🎊 Happy New Year 2027 🎊\n\n'
+    '❄️ May 2027 bring you happiness, good health, endless love, success, and beautiful memories. ❄️\n\n'
+    '👍 Wishing you a wonderful year filled with joy and dreams come true! 🎆🥂';
+
+/// Opens the New Year picture and greeting when the banner is tapped.
+void showNewYearCard(BuildContext context) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      backgroundColor: dark ? const Color(0xFF2A1A34) : Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Stack(children: [
+            Image.asset('assets/images/newyear_2027.jpg', fit: BoxFit.cover, width: double.infinity),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Material(
+                color: Colors.black45,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+              ),
+            ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+            child: Text(newYearMessage,
+                style: TextStyle(fontSize: 15.5, height: 1.4, color: dark ? Colors.white : Colors.black87)),
+          ),
+        ]),
+      ),
+    ),
+  );
 }
