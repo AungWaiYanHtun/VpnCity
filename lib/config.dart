@@ -29,11 +29,11 @@ class AppConfig {
   /// Owner name shown on the VIP page.
   static const String ownerName = 'Aung Wai Yan Htun';
 
-  /// VIP prices shown on the VIP page: months, price, tag.
+  /// VIP prices shown on the VIP page: months, price, tag, old price (crossed out).
   static const List<List<String>> vipPrices = [
-    ['1', 'Month', '\$1', ''],
-    ['3', 'Months', '\$2', 'Popular'],
-    ['6', 'Months', '\$4', 'Best'],
+    ['1', 'Month', '\$1', '-67%', '\$3'],
+    ['3', 'Months', '\$2', '-75%', '\$8'],
+    ['6', 'Months', '\$4', '-73%', '\$15'],
   ];
 
   /// Plans text shown on the VIP page.

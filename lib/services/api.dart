@@ -147,6 +147,20 @@ class Api {
   /// AppState._withHttpInbound). Used when the direct request is blocked.
   static const int localHttpProxyPort = 10808;
 
+  /// Plan of this device from the Worker: {active, plan ('Free'/'VIP'), expires}.
+  static Future<Map<String, dynamic>?> planStatus(String deviceId) async {
+    final client = http.Client();
+    try {
+      final res = await _postAny(client, '/api/status', {'id': deviceId});
+      if (res.statusCode != 200) return null;
+      return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
   static Future<VipResult> checkVip(String key, String deviceId,
       {bool viaProxy = false}) async {
     final client = viaProxy

@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api_mirror.dart';
 import '../config.dart';
+import '../services/api.dart';
 import '../services/usage.dart';
 import 'app_scope.dart';
 import 'theme.dart';
@@ -16,17 +17,40 @@ class VipPage extends StatefulWidget {
 
 class _VipPageState extends State<VipPage> {
   bool _busy = false;
+  // Free-servers plan from the Worker (VIP comes from the app's own check).
+  bool _freeOn = false;
+  DateTime? _freeExp;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadPlan());
+  }
+
+  Future<void> _loadPlan() async {
+    if (!mounted) return;
+    final r = await Api.planStatus(AppScope.of(context).storage.deviceId);
+    if (!mounted || r == null) return;
+    final exp = DateTime.tryParse(r['expires']?.toString() ?? '');
+    setState(() {
+      _freeOn = r['active'] == true && r['plan'] == 'Free' && exp != null;
+      _freeExp = exp;
+    });
+  }
 
   Future<void> _check() async {
     setState(() => _busy = true);
     final app = AppScope.of(context);
     final r = await app.activateVip();
+    await _loadPlan();
     if (!mounted) return;
     setState(() => _busy = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(r.ok
           ? 'VIP activated 🎉'
-          : (r.invalid ? 'VIP is not on for this device yet' : (r.message ?? 'Check failed'))),
+          : _freeOn
+              ? 'Free servers active until ${_date(_freeExp!)}'
+              : (r.invalid ? 'Not active for this device yet' : (r.message ?? 'Check failed'))),
     ));
   }
 
@@ -60,7 +84,11 @@ class _VipPageState extends State<VipPage> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final sub = dark ? Colors.white60 : Colors.black54;
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-      active ? _activeCard(app.vipExpires!, id) : _inactiveCard(id),
+      active
+          ? _activeCard(app.vipExpires!, id, 'VIP Active')
+          : _freeOn
+              ? _activeCard(_freeExp!, id, 'Free servers Active')
+              : _inactiveCard(id),
       const SizedBox(height: 18),
       _title('Data usage'),
       const SizedBox(height: 10),
@@ -68,13 +96,16 @@ class _VipPageState extends State<VipPage> {
       const SizedBox(height: 12),
       _chart(sub),
       const SizedBox(height: 20),
-      _title('VIP Plans'),
+      _title('Free server plans'),
       const SizedBox(height: 14),
       _plans(sub),
       const SizedBox(height: 14),
-      const Text('✓ Fast VIP servers, no limits',
+      const Text('🔥 Discount prices for Free servers',
           textAlign: TextAlign.center, style: TextStyle(fontSize: 15)),
       const SizedBox(height: 4),
+      Text('💎 VIP servers: coming soon',
+          textAlign: TextAlign.center, style: TextStyle(color: sub, fontSize: 13)),
+      const SizedBox(height: 2),
       Text('To buy, message our Telegram bot with your Device ID',
           textAlign: TextAlign.center, style: TextStyle(color: sub, fontSize: 13)),
       const SizedBox(height: 16),
@@ -101,7 +132,7 @@ class _VipPageState extends State<VipPage> {
         onPressed: _busy ? null : _check,
         child: _busy
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-            : Text(active ? 'Refresh VIP' : 'Check VIP',
+            : Text(active || _freeOn ? 'Refresh' : 'Check status',
                 style: const TextStyle(fontWeight: FontWeight.w800)),
       ),
     ]);
@@ -127,7 +158,7 @@ class _VipPageState extends State<VipPage> {
         ),
       ]);
 
-  Widget _activeCard(DateTime exp, String id) {
+  Widget _activeCard(DateTime exp, String id, String title) {
     final left = exp.difference(DateTime.now()).inHours / 24;
     final days = left.ceil().clamp(0, 9999);
     final frac = (left / 30).clamp(0.03, 1.0);
@@ -151,8 +182,8 @@ class _VipPageState extends State<VipPage> {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('VIP Active',
-                  style: TextStyle(color: Colors.black, fontSize: 22, fontWeight: FontWeight.w900)),
+              Text(title,
+                  style: const TextStyle(color: Colors.black, fontSize: 22, fontWeight: FontWeight.w900)),
               _idRow(id, const Color(0xFF3C2800)),
             ]),
           ),
@@ -204,14 +235,14 @@ class _VipPageState extends State<VipPage> {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('VIP not active',
+              Text('Not active',
                   style: TextStyle(color: fg, fontSize: 22, fontWeight: FontWeight.w900)),
               _idRow(id, AppColors.gold),
             ]),
           ),
         ]),
         const SizedBox(height: 12),
-        Text('Unlock fast VIP servers from \$1 a month. Send your Device ID to our Telegram bot.',
+        Text('Discount: Free servers from \$1 a month (was \$3). Send your Device ID to our Telegram bot.',
             style: TextStyle(color: fg.withValues(alpha: 0.75), height: 1.4)),
         const SizedBox(height: 10),
         Text('Owner: ${AppConfig.ownerName}',
@@ -335,7 +366,11 @@ class _VipPageState extends State<VipPage> {
         child: Column(children: [
           Text(p[0], style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
           Text(p[1], style: TextStyle(color: sub, fontSize: 13)),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          if (p.length > 4)
+            Text(p[4],
+                style: TextStyle(
+                    color: sub, fontSize: 14, decoration: TextDecoration.lineThrough)),
           Text(p[2],
               style: const TextStyle(
                   fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.gold)),
