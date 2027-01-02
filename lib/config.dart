@@ -26,6 +26,16 @@ class AppConfig {
   /// "Buy on Telegram" button opens this link.
   static const String telegramUrl = 'https://t.me/JoeYDYer';
 
+  /// Owner name shown on the VIP page.
+  static const String ownerName = 'Aung Wai Yan Htun';
+
+  /// VIP prices shown on the VIP page: months, price, tag.
+  static const List<List<String>> vipPrices = [
+    ['1', 'Month', '\$1', ''],
+    ['3', 'Months', '\$2', 'Popular'],
+    ['6', 'Months', '\$4', 'Best'],
+  ];
+
   /// Plans text shown on the VIP page.
   static const String vipPlansText = '''
 💎 VIP

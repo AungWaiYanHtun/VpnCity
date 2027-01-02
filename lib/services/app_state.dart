@@ -10,6 +10,7 @@ import '../data_bundled.dart';
 import 'api.dart';
 import 'ping_service.dart';
 import 'storage.dart';
+import 'usage.dart';
 
 enum ConnectResult { ok, noServer, needVip, permissionDenied, badLink, error }
 
@@ -194,6 +195,7 @@ class AppState extends ChangeNotifier {
       return;
     }
     final wasRaw = status.state == 'CONNECTED';
+    UsageTracker.instance.feed(s.state, s.download, s.upload);
     status = s;
     _lastStatusAt = DateTime.now();
     if (s.state != 'CONNECTING') _busy = false;

@@ -1,3 +1,4 @@
+import 'services/usage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -16,6 +17,7 @@ import 'ui/vip_page.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final storage = await Storage.open();
+  await UsageTracker.instance.load();
   final state = AppState(storage);
   runApp(VpnCityApp(state: state));
   await state.init();
