@@ -28,14 +28,11 @@ class AppConfig {
 
   /// Plans text shown on the VIP page.
   static const String vipPlansText = '''
-💎 VIP Plans
-• 1 Month  –  \$3
-• 3 Months –  \$8
-• 6 Months –  \$15
-
+💎 VIP
 ✓ Fast VIP servers, no limits
-✓ Copy your Device ID below and send it on Telegram
-✓ VIP turns on in minutes after payment''';
+✓ FREE 7-day trial: join our Telegram channel
+✓ Plans & prices: open the shop in Telegram
+✓ VIP turns on right after payment''';
 
   /// TCP ping timeout and colour thresholds (milliseconds).
   static const Duration pingTimeout = Duration(seconds: 3);

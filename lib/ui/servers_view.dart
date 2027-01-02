@@ -399,9 +399,9 @@ class _NotRegistered extends StatelessWidget {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           const Text(
-            'Free servers: only \$1 for 3 months. To get access, please '
-            'contact us on Telegram and send your Device ID below. We will '
-            'activate your device, then tap Refresh.',
+            'Get a FREE 7-day trial! Join our Telegram channel, then tap '
+            '"Joined" in the bot. Your Device ID is sent automatically. '
+            'Then tap Refresh.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.grey, height: 1.4),
           ),
@@ -431,7 +431,7 @@ class _NotRegistered extends StatelessWidget {
                     mode: LaunchMode.externalApplication);
               },
               icon: const Icon(Icons.send_rounded),
-              label: const Text('Contact on Telegram'),
+              label: const Text('Get 7-day trial'),
             ),
           ]),
         ]),

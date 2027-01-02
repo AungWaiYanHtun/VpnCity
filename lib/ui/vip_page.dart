@@ -118,7 +118,7 @@ class _VipPageState extends State<VipPage> {
             Text(
               active
                   ? 'VIP is on for this device.'
-                  : 'Send this ID on Telegram. After payment, tap Check VIP.',
+                  : 'Free 7-day trial: join our Telegram channel. Plans are in the Telegram shop.',
               style: const TextStyle(color: Colors.grey),
             ),
             const SizedBox(height: 10),
@@ -140,7 +140,7 @@ class _VipPageState extends State<VipPage> {
         ),
         onPressed: _openTelegram,
         icon: const Icon(Icons.send_rounded),
-        label: const Text('Buy on Telegram'),
+        label: const Text('Open Telegram'),
       ),
     ]);
   }
