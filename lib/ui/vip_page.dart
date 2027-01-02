@@ -70,6 +70,31 @@ class _VipPageState extends State<VipPage> {
     }
   }
 
+  Future<void> _openSupport() async {
+    final ok = await launchUrl(Uri.parse(AppConfig.supportUrl), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Open ${AppConfig.supportUrl}')));
+    }
+  }
+
+  Widget _supportBtn(Color bg, Color fg) => Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: _openSupport,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.support_agent_rounded, size: 18, color: fg),
+              const SizedBox(width: 5),
+              Text('Support', style: TextStyle(color: fg, fontWeight: FontWeight.w800, fontSize: 13)),
+            ]),
+          ),
+        ),
+      );
+
   String _date(DateTime d) {
     final l = d.toLocal();
     String two(int n) => n.toString().padLeft(2, '0');
@@ -182,11 +207,17 @@ class _VipPageState extends State<VipPage> {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title,
-                  style: const TextStyle(color: Colors.black, fontSize: 22, fontWeight: FontWeight.w900)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(title,
+                    style: const TextStyle(color: Colors.black, fontSize: 22, fontWeight: FontWeight.w900)),
+              ),
               _idRow(id, const Color(0xFF3C2800)),
             ]),
           ),
+          const SizedBox(width: 8),
+          _supportBtn(ink, AppColors.gold),
         ]),
         const SizedBox(height: 14),
         Row(children: [
@@ -240,6 +271,8 @@ class _VipPageState extends State<VipPage> {
               _idRow(id, AppColors.gold),
             ]),
           ),
+          const SizedBox(width: 8),
+          _supportBtn(AppColors.gold, const Color(0xFF1E1440)),
         ]),
         const SizedBox(height: 12),
         Text('Discount: Free servers from \$1 a month (was \$3). Send your Device ID to our Telegram bot.',

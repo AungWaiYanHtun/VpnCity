@@ -26,6 +26,9 @@ class AppConfig {
   /// "Buy on Telegram" button opens this link.
   static const String telegramUrl = 'https://t.me/JoeYDYer';
 
+  /// VIP page "Support" button opens this (owner's Telegram account).
+  static const String supportUrl = 'https://t.me/JoeYDYer';
+
   /// Owner name shown on the VIP page.
   static const String ownerName = 'Aung Wai Yan Htun';
 
